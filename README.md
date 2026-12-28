@@ -2,7 +2,7 @@
 
 Android-first, local-only personal finance advisor prototype.
 
-**Status: checkpoint published; feature development paused at the owner's request.**
+**Status: checkpoint resumed; Android feasibility work is the active slice.**
 
 Repository: [Chandana28/FinAdvisor](https://github.com/Chandana28/FinAdvisor) (public), branch `main`.
 
@@ -16,39 +16,74 @@ Open [the browser prototype](prototype/index.html) in a modern browser. No insta
 
 For CSV import, select [the fictional sample](prototype/sample-expenses.csv). See the [prototype guide](prototype/README.md) for the supported format and limitations.
 
-## Progress checklist
+## Delivery progress
 
-### Completed and checked
+| Phase | Status | Completion gate |
+|---|---|---|
+| [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
+| [~] 1. Prototype and feasibility | In progress | Browser and Flutter UI foundations verified; Android build/device and storage/security feasibility remain. |
+| [ ] 2. MVP build | Not started | Secure storage, workflows, imports, classification, budgets, and account deletion verified. |
+| [ ] 3. Hardening and pilot | Not started | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
+| [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
+| [ ] 5. Expansion | Not started | Each PDF/OCR, format, platform, backup, or local-AI feature has a separate accepted gate. |
+
+Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
+
+### Phase 0: Discovery and decisions
+
+- [x] Android-first platform direction recorded.
+- [x] Strict local-only, no-cloud, no-advertising, no-export boundary recorded.
+- [x] Flutter implementation and browser-first UI review selected.
+- [x] Initial local profile and privacy constraints documented.
+- [ ] Final Android OS/device matrix and statement-format decisions.
+- [ ] Product and legal advice boundaries confirmed.
+
+### Phase 1: Prototype and feasibility
 
 - [x] Requirements and phased delivery plan documented.
-- [x] Product decisions recorded: Android first, Flutter, strict local-only/no portable backup, and local unverified profiles.
-- [x] Browser dashboard, transactions, sample budgets, and profile screens created.
-- [x] Fictional registration, profile editing/deletion, expense entry, and filtering exercised in the browser.
-- [x] Import-review UI supports choosing rows and changing classifications before adding.
-- [x] Local sample-format CSV parser supports quoted fields, row validation, exact amount parsing, and potential-duplicate warnings.
-- [x] Browser checks exercised local CSV reading, repeated import, invalid-row blocking, cancellation, and a mobile-width layout.
-- [x] Four Node.js CSV parser tests passed; browser JavaScript syntax checked.
-- [x] The owner approved the browser prototype slices through the CSV proof of concept.
+- [x] Browser dashboard, profile, transactions, budgets, and import-review screens created.
+- [x] Fictional local profile create/edit/delete flows reviewed.
+- [x] CSV parser proof of concept, exact minor-unit conversion, duplicate review, and parser tests completed.
+- [x] Browser JavaScript syntax and parser test suite passed.
+- [x] Flutter foundation scaffolded with overview, activity, plan, and profile screens.
+- [x] Flutter dependencies restored; analysis and both widget tests passed on 28 December 2026.
+- [x] Project-local Android SDK platform/build packages, NDK, and licenses completed.
+- [x] Debug APK built successfully on 28 December 2026.
+- [x] Built APK package, SDK levels, application ID, and permissions inspected.
+- [ ] Merged Android manifest/device launch reviewed on an emulator or physical device.
+- [ ] APK launched on an agreed emulator or physical device.
+- [ ] Secure storage, app lock, backup exclusion, and deletion behavior demonstrated.
 
-### Created, but not fully verified
+### Phase 2: MVP build
 
-- [x] Flutter 3.50.4 and JDK 21 downloaded into ignored, project-local tooling directories; version commands succeeded.
-- [x] Flutter Android project scaffolded with overview, activity, plan, and profile demo screens.
-- [x] Widget tests written for the overview warning and screen navigation.
-- [x] Source Android manifests omit the network permission and disable application backup.
-- [x] Flutter dependency restoration, clean analysis, and both widget tests passed on 28 December 2026 after retrying installation. The earlier Windows package-cache file-access errors no longer blocked this check. The app follows Flutter 3.50's generated `material_ui` dependency pattern.
-- [ ] Android SDK installation and license acceptance. Command-line tools were downloaded, but extraction/move had file-access errors; platform/build packages and licenses remain pending.
-- [ ] Android APK build, emulator/device launch, and merged-manifest verification.
+- [ ] Secure local persistence and key management.
+- [ ] Device authentication and local profile management.
+- [ ] Manual transaction entry and editing.
+- [ ] Supported CSV mapping/import/review workflows.
+- [ ] Classification rules, duplicates, and transfer handling.
+- [ ] Dashboard, budgets, reconciliations, and explainable insights.
+- [ ] Account deletion and migration tests.
 
-### Not implemented
+### Phase 3: Hardening and pilot
 
-- [ ] Secure local persistence, encryption, key management, device authentication, and secure deletion.
-- [ ] Mobile registration/profile management and actual financial workflows.
-- [ ] Bank, card, or UPI statement adapters; PDF/receipt OCR.
-- [ ] Reconciled financial calculations, real budgets, and explainable advice.
-- [ ] Independent security assessment and release readiness.
+- [ ] Independent security assessment.
+- [ ] Permission, dependency, network, and backup verification.
+- [ ] Accessibility, performance, and low-storage testing.
+- [ ] Recovery-policy validation and representative-device pilot.
 
-The overall feasibility phase is **not complete**. The Flutter screens are a foundation only, not a feature-equivalent replacement for the browser prototype.
+### Phase 4: Controlled launch
+
+- [ ] Release criteria and support process complete.
+- [ ] Store publication and incident-response process active.
+- [ ] Voluntary feedback collected outside the app.
+
+### Phase 5: Expansion
+
+- [ ] PDF and receipt OCR only after separate feasibility approval.
+- [ ] Additional statement formats and platforms.
+- [ ] Portable backup or local AI only after explicit privacy/security gates.
+
+The overall feasibility phase is not complete. The Flutter screens are a foundation only, not a feature-equivalent replacement for the browser prototype.
 
 ## Publication checkpoint
 
@@ -67,4 +102,4 @@ Flutter dependency restoration succeeded. Analysis and both widget tests passed 
 
 ## Product documentation
 
-See [Requirements.md](Requirements.md) for requirements, privacy boundaries, phase gates, and implementation status. Resume development only after the owner reviews this checkpoint and requests continuation.
+See [Requirements.md](Requirements.md) for requirements, privacy boundaries, phase gates, and implementation status. Development resumes from the Android feasibility slice. Pause after each delivered slice for owner review.

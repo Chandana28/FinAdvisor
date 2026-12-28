@@ -6,7 +6,7 @@
 
 **Branch:** `main`
 
-**State:** Browser prototype reviewed; Flutter foundation passes analysis and widget tests. Feature development is paused at the owner's request. Publishing and documenting this checkpoint do not authorize a new implementation phase.
+**State:** Browser prototype reviewed; Flutter foundation passes analysis and widget tests. Further implementation is now authorized, starting with Android feasibility and APK validation.
 
 ## 1. Read first
 
@@ -176,14 +176,15 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 - Local commit author configuration was set for the owner's personal identity, not the existing corporate Git identity. Commits include the requested Copilot co-author trailer.
 - Verify current remote parity with `git status --short --branch`, `git log -1 --oneline`, and `git ls-remote origin refs/heads/main` when credentials are available. Compare the remote branch hash to `git rev-parse HEAD`.
 
-## 9. Candidate next slice: not yet authorized
+## 9. Active next slice: Android feasibility
 
-1. Review this checkpoint with the owner and confirm what to resume.
-2. Verify/complete the project-local Android command-line tools and SDK; obtain the owner's license acceptance. Identify a physical device or emulator and supported Android versions.
-3. Build a demo APK and inspect the final merged manifest. Launch on the selected device and review the Flutter UI and accessibility at mobile sizes.
-4. Then agree the local storage, authentication, backup-exclusion, and deletion design before introducing real data or persistence.
-5. Port approved browser workflows in small slices; maintain exact financial arithmetic and show unresolved import/classification issues rather than silently accepting them.
-6. Ask for review after each slice and update README/Requirements with observed results. Do not call Phase 1 complete until its actual feasibility gates have passed.
+1. Verify/complete the project-local Android command-line tools and SDK; obtain the owner's license acceptance. Identify a physical device or emulator and supported Android versions.
+2. [x] Project-local Android SDK, licenses, build tools, platform tools, and NDK completed.
+3. [x] Debug APK built successfully and inspected; package ID remains `com.example.finadvisor`, min SDK 24, target/compile SDK 36, and only the app-local dynamic-receiver permission was declared.
+4. [ ] Launch the APK on an agreed emulator or physical device and review the UI and accessibility.
+5. Then agree the local storage, authentication, backup-exclusion, and deletion design before introducing real data or persistence.
+6. Port approved browser workflows in small slices; maintain exact financial arithmetic and show unresolved import/classification issues rather than silently accepting them.
+7. Ask for review after each slice and update README/Requirements with observed results. Do not call Phase 1 complete until its actual feasibility gates have passed.
 
 Product questions still open include supported institutions/formats, Android version/device matrix, required contact fields and data minimization, precise category/priority semantics, treatment of original receipts, legal advice boundaries, and delivery budget/team. Requirements.md contains the full decision list.
 

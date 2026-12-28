@@ -9,3 +9,5 @@ The app's Android manifests do not request the network permission and the main a
 The existing browser prototype remains available in `..\prototype` for interactive review.
 
 At the 28 December 2026 publication checkpoint, dependency restoration succeeded, `flutter analyze --no-pub` reported no issues, and `flutter test --no-pub` passed both widget tests. No Android APK has been built or run on a device/emulator. See [the handoff](../HANDOFF.md) for the exact workspace-local environment and pending Android setup.
+
+On 28 December 2026 the Android feasibility phase progressed further: API 35/36 platforms, build tools 35/36, platform tools, and NDK 28.2.13676358 were installed locally under `..\.tools`. The debug APK built successfully at `build/app/outputs/flutter-apk/app-debug.apk`. APK inspection showed package `com.example.finadvisor`, min SDK 24, target/compile SDK 36, and only the app-local dynamic-receiver permission. This does not verify a device launch or the app's final security and storage behavior.
