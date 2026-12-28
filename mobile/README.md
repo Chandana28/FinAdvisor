@@ -23,3 +23,5 @@ Emulator verification confirmed the registration dialog, saving `alex@example.co
 The Activity screen now also offers a fictional manual expense dialog. It stores entries only in memory for the current app process, separates category and priority, and converts decimal INR values into exact integer paise. Valid amounts range from 0.01 to 1000000.00 INR with at most two decimals.
 
 Emulator verification opened the dialog, validated the Description/Amount/Category/Priority fields, and displayed a saved `125.50` INR entry as exact paise-backed `₹125.50` in Activity.
+
+The same Activity foundation now persists the transaction list through `flutter_secure_storage`, reloads it after process restart, supports tap-to-edit, and requires delete confirmation before removal. This remains fictional demo data and is not a migration-complete financial database.

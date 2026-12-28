@@ -193,6 +193,22 @@ class DemoTransaction {
   final String category;
   final String priority;
 
+  Map<String, dynamic> toJson() => {
+    'description': description,
+    'amountPaise': amountPaise,
+    'category': category,
+    'priority': priority,
+  };
+
+  factory DemoTransaction.fromJson(Map<String, dynamic> json) {
+    return DemoTransaction(
+      description: json['description'] as String,
+      amountPaise: json['amountPaise'] as int,
+      category: json['category'] as String,
+      priority: json['priority'] as String,
+    );
+  }
+
   String get amountText {
     final rupees = amountPaise ~/ 100;
     final paise = amountPaise % 100;
@@ -212,6 +228,34 @@ class DemoTransaction {
   }
 }
 
+class LocalTransactionRepository {
+  LocalTransactionRepository({FlutterSecureStorage? storage})
+    : storage = storage ?? const FlutterSecureStorage();
+
+  static const _transactionsKey = 'finadvisor_demo_transactions';
+  final FlutterSecureStorage storage;
+
+  Future<List<DemoTransaction>> readAll() async {
+    final stored = await storage.read(key: _transactionsKey);
+    if (stored == null) return [];
+    final decoded = jsonDecode(stored) as List<dynamic>;
+    return decoded
+        .map((value) => DemoTransaction.fromJson(value as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> writeAll(List<DemoTransaction> transactions) async {
+    final encoded = jsonEncode(
+      transactions.map((transaction) => transaction.toJson()).toList(),
+    );
+    await storage.write(key: _transactionsKey, value: encoded);
+  }
+
+  Future<void> deleteAll() async {
+    await storage.delete(key: _transactionsKey);
+  }
+}
+
 class ManualActivityPage extends StatefulWidget {
   const ManualActivityPage({super.key});
 
@@ -221,6 +265,28 @@ class ManualActivityPage extends StatefulWidget {
 
 class _ManualActivityPageState extends State<ManualActivityPage> {
   final transactions = <DemoTransaction>[];
+  final repository = LocalTransactionRepository();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    List<DemoTransaction> stored = [];
+    try {
+      stored = await repository.readAll();
+    } catch (_) {
+      stored = [];
+    }
+    if (!mounted) return;
+    setState(() {
+      transactions
+        ..clear()
+        ..addAll(stored);
+    });
+  }
 
   Future<void> _addTransaction() async {
     final result = await showDialog<DemoTransaction>(
@@ -229,6 +295,42 @@ class _ManualActivityPageState extends State<ManualActivityPage> {
     );
     if (result == null) return;
     setState(() => transactions.insert(0, result));
+    await repository.writeAll(transactions);
+  }
+
+  Future<void> _editTransaction(int index) async {
+    final result = await showDialog<DemoTransaction>(
+      context: context,
+      builder: (context) => TransactionDialog(initial: transactions[index]),
+    );
+    if (result == null) return;
+    setState(() => transactions[index] = result);
+    await repository.writeAll(transactions);
+  }
+
+  Future<void> _deleteTransaction(int index) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete expense?'),
+        content: Text(
+          'Delete "${transactions[index].description}" from this installation?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => transactions.removeAt(index));
+    await repository.writeAll(transactions);
   }
 
   @override
@@ -260,6 +362,14 @@ class _ManualActivityPageState extends State<ManualActivityPage> {
                           '${transaction.category} · ${transaction.priority}',
                         ),
                         trailing: Text(transaction.amountText),
+                        onTap: () async {
+                          final index = transactions.indexOf(transaction);
+                          await _editTransaction(index);
+                        },
+                        onLongPress: () async {
+                          final index = transactions.indexOf(transaction);
+                          await _deleteTransaction(index);
+                        },
                       ),
                     )
                     .toList(),
@@ -278,7 +388,9 @@ class _ManualActivityPageState extends State<ManualActivityPage> {
 }
 
 class TransactionDialog extends StatefulWidget {
-  const TransactionDialog({super.key});
+  const TransactionDialog({super.key, this.initial});
+
+  final DemoTransaction? initial;
 
   @override
   State<TransactionDialog> createState() => _TransactionDialogState();
@@ -286,10 +398,26 @@ class TransactionDialog extends StatefulWidget {
 
 class _TransactionDialogState extends State<TransactionDialog> {
   final formKey = GlobalKey<FormState>();
-  final descriptionController = TextEditingController();
-  final amountController = TextEditingController();
-  String category = 'Other';
-  String priority = 'Need';
+  late final TextEditingController descriptionController;
+  late final TextEditingController amountController;
+  late String category;
+  late String priority;
+
+  @override
+  void initState() {
+    super.initState();
+    descriptionController = TextEditingController(
+      text: widget.initial?.description,
+    );
+    final initialAmount = widget.initial?.amountPaise;
+    amountController = TextEditingController(
+      text: initialAmount == null
+          ? ''
+          : '${initialAmount ~/ 100}.${(initialAmount % 100).toString().padLeft(2, '0')}',
+    );
+    category = widget.initial?.category ?? 'Other';
+    priority = widget.initial?.priority ?? 'Need';
+  }
 
   @override
   void dispose() {
@@ -301,7 +429,11 @@ class _TransactionDialogState extends State<TransactionDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add fictional expense'),
+      title: Text(
+        widget.initial == null
+            ? 'Add fictional expense'
+            : 'Edit fictional expense',
+      ),
       content: Form(
         key: formKey,
         child: Column(
@@ -576,6 +708,7 @@ class _LocalProfilePageState extends State<LocalProfilePage> {
 
     if (!authenticated || !mounted) return;
     await repository.delete();
+    await LocalTransactionRepository().deleteAll();
     if (!mounted) return;
     setState(() => profile = null);
   }

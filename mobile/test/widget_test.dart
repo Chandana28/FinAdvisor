@@ -55,4 +55,18 @@ void main() {
     expect(DemoTransaction.parseAmountPaise('1000000.01'), isNull);
     expect(DemoTransaction.parseAmountPaise('12.345'), isNull);
   });
+
+  test('manual expense JSON round trips exact paise and classification', () {
+    const transaction = DemoTransaction(
+      description: 'Fictional market',
+      amountPaise: 12550,
+      category: 'Groceries',
+      priority: 'Need',
+    );
+    final restored = DemoTransaction.fromJson(transaction.toJson());
+    expect(restored.description, transaction.description);
+    expect(restored.amountPaise, 12550);
+    expect(restored.category, 'Groceries');
+    expect(restored.priority, 'Need');
+  });
 }
