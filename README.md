@@ -55,6 +55,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [x] Home, Activity, Plan, and Profile demo screens reviewed on the emulator; no crash was recorded.
 - [x] Secure local profile storage and device-authentication UI foundation added.
 - [x] Updated debug APK built with `USE_BIOMETRIC` and `USE_FINGERPRINT` permissions.
+- [x] Emulator verified profile register/save, process-restart persistence, and delete-cancel safety.
 - [ ] Secure storage migration, app-lock behavior, backup exclusion, and account-deletion security verified.
 
 ### Phase 2: MVP build
