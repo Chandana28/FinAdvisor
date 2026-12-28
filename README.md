@@ -62,7 +62,8 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
 - [~] Secure local persistence and key management.
 - [~] Device authentication and local profile management.
-- [ ] Manual transaction entry and editing.
+- [~] Manual transaction entry and editing.
+- [x] Exact paise conversion and fiction-only manual expense review implemented in the demo.
 - [ ] Supported CSV mapping/import/review workflows.
 - [ ] Classification rules, duplicates, and transfer handling.
 - [ ] Dashboard, budgets, reconciliations, and explainable insights.

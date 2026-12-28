@@ -176,17 +176,229 @@ class ActivityPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          'Your transactions',
-          style: Theme.of(context).textTheme.headlineMedium,
+    return const ManualActivityPage();
+  }
+}
+
+class DemoTransaction {
+  const DemoTransaction({
+    required this.description,
+    required this.amountPaise,
+    required this.category,
+    required this.priority,
+  });
+
+  final String description;
+  final int amountPaise;
+  final String category;
+  final String priority;
+
+  String get amountText {
+    final rupees = amountPaise ~/ 100;
+    final paise = amountPaise % 100;
+    return '− ₹$rupees.${paise.toString().padLeft(2, '0')}';
+  }
+
+  static int? parseAmountPaise(String? value) {
+    final normalized = (value ?? '').trim();
+    if (!RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(normalized)) return null;
+    final parts = normalized.split('.');
+    final rupees = int.tryParse(parts[0]);
+    if (rupees == null) return null;
+    final paise = parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0'));
+    final total = rupees * 100 + paise;
+    if (total <= 0 || total > 100000000) return null;
+    return total;
+  }
+}
+
+class ManualActivityPage extends StatefulWidget {
+  const ManualActivityPage({super.key});
+
+  @override
+  State<ManualActivityPage> createState() => _ManualActivityPageState();
+}
+
+class _ManualActivityPageState extends State<ManualActivityPage> {
+  final transactions = <DemoTransaction>[];
+
+  Future<void> _addTransaction() async {
+    final result = await showDialog<DemoTransaction>(
+      context: context,
+      builder: (context) => const TransactionDialog(),
+    );
+    if (result == null) return;
+    setState(() => transactions.insert(0, result));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            'Your transactions',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Fictional manual entries. Amounts use exact minor units.',
+          ),
+          const SizedBox(height: 16),
+          const TransactionCard(),
+          if (transactions.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Card(
+              child: Column(
+                children: transactions
+                    .map(
+                      (transaction) => ListTile(
+                        leading: const Icon(Icons.receipt_long_outlined),
+                        title: Text(transaction.description),
+                        subtitle: Text(
+                          '${transaction.category} · ${transaction.priority}',
+                        ),
+                        trailing: Text(transaction.amountText),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ],
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addTransaction,
+        icon: const Icon(Icons.add),
+        label: const Text('Add expense'),
+      ),
+    );
+  }
+}
+
+class TransactionDialog extends StatefulWidget {
+  const TransactionDialog({super.key});
+
+  @override
+  State<TransactionDialog> createState() => _TransactionDialogState();
+}
+
+class _TransactionDialogState extends State<TransactionDialog> {
+  final formKey = GlobalKey<FormState>();
+  final descriptionController = TextEditingController();
+  final amountController = TextEditingController();
+  String category = 'Other';
+  String priority = 'Need';
+
+  @override
+  void dispose() {
+    descriptionController.dispose();
+    amountController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add fictional expense'),
+      content: Form(
+        key: formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              key: const Key('transaction-description'),
+              controller: descriptionController,
+              decoration: const InputDecoration(labelText: 'Description'),
+              validator: (value) {
+                final normalized = (value ?? '').trim();
+                if (normalized.isEmpty) return 'Enter a fictional description';
+                if (normalized.length > 100) {
+                  return 'Use 100 characters or fewer';
+                }
+                return null;
+              },
+            ),
+            TextFormField(
+              key: const Key('transaction-amount'),
+              controller: amountController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Amount (INR)',
+                hintText: '125.50',
+              ),
+              validator: (value) {
+                if (DemoTransaction.parseAmountPaise(value) == null) {
+                  return 'Enter 0.01 to 1000000.00';
+                }
+                return null;
+              },
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: category,
+              decoration: const InputDecoration(labelText: 'Category'),
+              items:
+                  const [
+                        'Groceries',
+                        'Housing',
+                        'Utilities',
+                        'Transport',
+                        'Dining',
+                        'Health',
+                        'Education',
+                        'Entertainment',
+                        'Other',
+                      ]
+                      .map(
+                        (value) =>
+                            DropdownMenuItem(value: value, child: Text(value)),
+                      )
+                      .toList(),
+              onChanged: (value) {
+                if (value != null) setState(() => category = value);
+              },
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: priority,
+              decoration: const InputDecoration(labelText: 'Priority'),
+              items: const ['Need', 'Want', 'Unclassified']
+                  .map(
+                    (value) =>
+                        DropdownMenuItem(value: value, child: Text(value)),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) setState(() => priority = value);
+              },
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
-        const Text('Fictional activity for design review.'),
-        const SizedBox(height: 16),
-        const TransactionCard(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!formKey.currentState!.validate()) return;
+            Navigator.pop(
+              context,
+              DemoTransaction(
+                description: descriptionController.text.trim(),
+                amountPaise: DemoTransaction.parseAmountPaise(
+                  amountController.text,
+                )!,
+                category: category,
+                priority: priority,
+              ),
+            );
+          },
+          child: const Text('Add'),
+        ),
       ],
     );
   }
@@ -267,9 +479,7 @@ class LocalProfileRepository {
   Future<DemoProfile?> read() async {
     final stored = await storage.read(key: _profileKey);
     if (stored == null) return null;
-    return DemoProfile.fromJson(
-      jsonDecode(stored) as Map<String, dynamic>,
-    );
+    return DemoProfile.fromJson(jsonDecode(stored) as Map<String, dynamic>);
   }
 
   Future<void> write(DemoProfile profile) async {
@@ -386,7 +596,8 @@ class _LocalProfilePageState extends State<LocalProfilePage> {
       message = 'Device authentication could not be started';
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -415,15 +626,15 @@ class _LocalProfilePageState extends State<LocalProfilePage> {
               : ListTile(
                   leading: const Icon(Icons.person_outline),
                   title: const Text('Local fictional profile'),
-                  subtitle: Text(
-                    '${profile!.email}\n${profile!.phone}',
-                  ),
+                  subtitle: Text('${profile!.email}\n${profile!.phone}'),
                 ),
         ),
         const SizedBox(height: 12),
         FilledButton(
           onPressed: _editProfile,
-          child: Text(profile == null ? 'Register local profile' : 'Edit profile'),
+          child: Text(
+            profile == null ? 'Register local profile' : 'Edit profile',
+          ),
         ),
         if (profile != null) ...[
           const SizedBox(height: 8),

@@ -41,12 +41,18 @@ void main() {
   });
 
   test('profile JSON round trips local contact data', () {
-    const profile = DemoProfile(
-      email: 'alex@example.com',
-      phone: '0000000000',
-    );
+    const profile = DemoProfile(email: 'alex@example.com', phone: '0000000000');
     final restored = DemoProfile.fromJson(profile.toJson());
     expect(restored.email, profile.email);
     expect(restored.phone, profile.phone);
+  });
+
+  test('manual expenses convert decimal INR to exact paise', () {
+    expect(DemoTransaction.parseAmountPaise('125.50'), 12550);
+    expect(DemoTransaction.parseAmountPaise('1.5'), 150);
+    expect(DemoTransaction.parseAmountPaise('1'), 100);
+    expect(DemoTransaction.parseAmountPaise('0'), isNull);
+    expect(DemoTransaction.parseAmountPaise('1000000.01'), isNull);
+    expect(DemoTransaction.parseAmountPaise('12.345'), isNull);
   });
 }

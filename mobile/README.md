@@ -19,3 +19,5 @@ Phase 2 now adds a local-profile foundation: profile contact data is intended fo
 The Phase 2 debug APK rebuilt successfully. Merged permission inspection reports `USE_BIOMETRIC`, `USE_FINGERPRINT`, and the app-local dynamic-receiver permission. The financial database, app-lock timeout policy, migration strategy, and secure deletion tests remain pending.
 
 Emulator verification confirmed the registration dialog, saving `alex@example.com` / `0000000000`, profile reload after force-stop and relaunch, edit/delete controls, and cancellation of delete confirmation. This is proof of the profile UI and secure-storage integration, not a completed authentication or deletion-security assessment.
+
+The Activity screen now also offers a fictional manual expense dialog. It stores entries only in memory for the current app process, separates category and priority, and converts decimal INR values into exact integer paise. Valid amounts range from 0.01 to 1000000.00 INR with at most two decimals.

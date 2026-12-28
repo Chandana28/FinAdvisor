@@ -183,7 +183,8 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 3. [x] Debug APK built successfully and inspected; package ID remains `com.example.finadvisor`, min SDK 24, target/compile SDK 36, and only the app-local dynamic-receiver permission was declared.
 4. [x] A medium-phone API 35 emulator booted, installed the debug APK, launched `MainActivity`, and displayed the four demo screens with no crash recorded.
 5. [x] Phase 2 has started with local secure-profile storage, fictional-contact validation, register/edit/delete UI, and device-authentication hooks.
-6. [ ] Complete app-lock policy, encrypted financial persistence, migration, manual entry, CSV review, and account-deletion verification.
+6. [~] Complete app-lock policy, encrypted financial persistence, migration, CSV review, and account-deletion verification.
+7. [x] In-memory manual expense entry now uses exact paise, category/priority separation, and bounded validation.
 7. Port approved browser workflows in small slices; maintain exact financial arithmetic and show unresolved import/classification issues rather than silently accepting them.
 8. Ask for review after each slice and update README/Requirements with observed results. Do not call Phase 2 complete until MVP acceptance gates pass.
 
