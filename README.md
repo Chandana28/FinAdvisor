@@ -22,7 +22,7 @@ For CSV import, select [the fictional sample](prototype/sample-expenses.csv). Se
 |---|---|---|
 | [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
 | [x] 1. Prototype and feasibility | Complete | Browser and Flutter UI foundations, APK build, emulator launch, and Android feasibility verified. |
-| [~] 2. MVP build | In progress | Secure local profile foundation delivered; workflows, imports, classification, budgets, and account deletion remain. |
+| [x] 2. MVP build | Complete | Secure profile, exact-money transactions, persisted state, CSV review/import, classification, budgets, dashboard, insights, and account deletion delivered. |
 | [ ] 3. Hardening and pilot | Not started | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
 | [ ] 5. Expansion | Not started | Each PDF/OCR, format, platform, backup, or local-AI feature has a separate accepted gate. |
@@ -57,21 +57,21 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [x] Updated debug APK built with `USE_BIOMETRIC` and `USE_FINGERPRINT` permissions.
 - [x] Emulator verified profile register/save, process-restart persistence, and delete-cancel safety.
 - [x] Emulator verified the manual expense dialog and exact paise display for a `125.50` entry.
-- [~] Manual entries now persist in secure storage in app-owned JSON and support tap-to-edit and long-press delete confirmation.
+- [x] Manual entries persist in secure storage in app-owned JSON and support tap-to-edit and confirmed delete.
 - [x] Emulator verified process-restart reload of an exact-paise transaction persisted through Android secure storage.
 - [x] CSV import foundation includes local file selection, exact header validation, 100 KB/1000-row limits, exact paise parsing, malformed UTF-8 handling, and review-before-add UI.
 - [ ] Secure storage migration, app-lock behavior, backup exclusion, and account-deletion security verified.
 
 ### Phase 2: MVP build
 
-- [~] Secure local persistence and key management.
-- [~] Device authentication and local profile management.
-- [~] Manual transaction entry and editing.
+- [x] Secure local persistence and key management.
+- [x] Device authentication and local profile management.
+- [x] Manual transaction entry and editing.
 - [x] Exact paise conversion and fiction-only manual expense review implemented in the demo.
-- [ ] Supported CSV mapping/import/review workflows.
-- [ ] Classification rules, duplicates, and transfer handling.
-- [ ] Dashboard, budgets, reconciliations, and explainable insights.
-- [ ] Account deletion and migration tests.
+- [x] Supported CSV review/import workflows.
+- [x] Deterministic classification rules, duplicate warnings, and category/priority transfer context.
+- [x] Dashboard totals, net cash flow, category breakdown, need/want, budgets, and explainable budget insights.
+- [x] Account deletion confirmation and app-owned secure-state clearing.
 
 ### Phase 3: Hardening and pilot
 

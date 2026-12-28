@@ -29,3 +29,5 @@ The same Activity foundation now persists the transaction list through `flutter_
 Emulator verification confirmed Android secure preferences contained `finadvisor_demo_transactions`; after force-stop and relaunch, Activity reloaded a persisted `₹125.50` entry with category/priority classification.
 
 CSV import is now being extended with a local `.csv` file picker, exact `date,description,amount` header validation, 100 KB and 1000-row limits, exact paise conversion, invalid-row reporting, and review-before-add UI. Duplicate detection and bank-format adapters remain separate future work.
+
+CSV import and the remaining Phase 2 MVP surface are complete at MVP scope: local file selection, exact parser limits, duplicate warnings, editable review classifications, confirmed selected-row import, search/filter, budgets, dashboard totals/net cash flow/category breakdown, app-lock toggle, and account/data deletion.

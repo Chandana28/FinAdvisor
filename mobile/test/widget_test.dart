@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:finadvisor/main.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -9,11 +10,10 @@ void main() {
   ) async {
     await tester.pumpWidget(const FinAdvisorApp());
     expect(
-      find.text('Fictional data only. This is not a secure app.'),
+      find.text('Fictional data only. Stored locally. No network sync.'),
       findsOneWidget,
     );
-    expect(find.text('₹28,450.00'), findsOneWidget);
-    expect(find.text('The Coffee House'), findsOneWidget);
+    expect(find.text('₹0.00'), findsWidgets);
   });
 
   testWidgets('navigates between the demo screens', (tester) async {
@@ -28,7 +28,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Your profile'), findsOneWidget);
-    expect(find.text('Register local profile'), findsOneWidget);
+    expect(find.text('Register locally'), findsOneWidget);
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     expect(find.text('Good morning, Alex'), findsOneWidget);
@@ -60,6 +60,7 @@ void main() {
 
   test('manual expense JSON round trips exact paise and classification', () {
     const transaction = DemoTransaction(
+      id: 'test-1',
       description: 'Fictional market',
       amountPaise: 12550,
       category: 'Groceries',
@@ -97,4 +98,108 @@ void main() {
     );
     expect(wrongHeader.errors, isNotEmpty);
   });
+
+  test('classification is deterministic and separate by concept', () {
+    expect(MvpController.classifyCategory('Green Market'), 'Groceries');
+    expect(MvpController.classifyCategory('Cafe, Example'), 'Dining');
+    expect(MvpController.classifyPriority('Green Market'), 'Need');
+    expect(MvpController.classifyPriority('Cafe, Example'), 'Want');
+  });
+
+  test('duplicate detection uses date description and exact paise', () async {
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(
+        storage: const _TestSecureStorage(),
+      ),
+    );
+    await controller.add(
+      DemoTransaction(
+        id: 'existing',
+        date: '2026-11-25',
+        description: 'Green Market',
+        amountPaise: 125000,
+        category: 'Groceries',
+        priority: 'Need',
+        source: 'CSV',
+      ),
+    );
+    final row = CsvImportRow(
+      date: '2026-11-25',
+      description: 'green market',
+      amountPaise: 125000,
+    );
+    expect(controller.isDuplicate(row), isTrue);
+  });
+
+  test('budget spending is calculated by exact category paise', () async {
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(
+        storage: const _TestSecureStorage(),
+      ),
+    );
+    await controller.add(
+      const DemoTransaction(
+        id: 'budget-1',
+        description: 'Green Market',
+        amountPaise: 12550,
+        category: 'Groceries',
+        priority: 'Need',
+        date: '2026-11-25',
+      ),
+    );
+    await controller.setBudget('Groceries', 10000);
+    expect(controller.expenseForCategory('Groceries'), 12550);
+    expect(controller.budgets['Groceries'], 10000);
+  });
+}
+
+class _TestSecureStorage implements FlutterSecureStorage {
+  const _TestSecureStorage();
+
+  static final Map<String, String> _values = {};
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      _values.remove(key);
+    } else {
+      _values[key] = value;
+    }
+  }
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => _values[key];
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _values.remove(key);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

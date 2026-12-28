@@ -1,0 +1,276 @@
+import 'dart:convert';
+
+class DemoProfile {
+  const DemoProfile({required this.email, required this.phone});
+
+  final String email;
+  final String phone;
+
+  Map<String, String> toJson() => {'email': email, 'phone': phone};
+
+  factory DemoProfile.fromJson(Map<String, dynamic> json) {
+    return DemoProfile(
+      email: json['email'] as String,
+      phone: json['phone'] as String,
+    );
+  }
+
+  static String? validateEmail(String? value) {
+    final normalized = (value ?? '').trim().toLowerCase();
+    if (!normalized.endsWith('@example.com')) {
+      return 'Use a reserved fictional address ending in @example.com';
+    }
+    if (!RegExp(r'^[a-z0-9._%+-]+@example\.com$').hasMatch(normalized)) {
+      return 'Enter a valid fictional example.com address';
+    }
+    return null;
+  }
+
+  static String? validatePhone(String? value) {
+    final normalized = (value ?? '').trim();
+    if (!RegExp(r'^(0000000000|1111111111)$').hasMatch(normalized)) {
+      return 'Use 0000000000 or 1111111111 for this fictional demo';
+    }
+    return null;
+  }
+}
+
+class DemoTransaction {
+  const DemoTransaction({
+    required this.id,
+    required this.description,
+    required this.amountPaise,
+    required this.category,
+    required this.priority,
+    this.date = '',
+    this.type = 'Expense',
+    this.source = 'Manual',
+  });
+
+  final String id;
+  final String description;
+  final int amountPaise;
+  final String category;
+  final String priority;
+  final String date;
+  final String type;
+  final String source;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'description': description,
+    'amountPaise': amountPaise,
+    'category': category,
+    'priority': priority,
+    'date': date,
+    'type': type,
+    'source': source,
+  };
+
+  factory DemoTransaction.fromJson(Map<String, dynamic> json) {
+    return DemoTransaction(
+      id: json['id'] as String? ?? json['description'] as String,
+      description: json['description'] as String,
+      amountPaise: json['amountPaise'] as int,
+      category: json['category'] as String? ?? 'Other',
+      priority: json['priority'] as String? ?? 'Unclassified',
+      date: json['date'] as String? ?? '',
+      type: json['type'] as String? ?? 'Expense',
+      source: json['source'] as String? ?? 'Manual',
+    );
+  }
+
+  DemoTransaction copyWith({
+    String? description,
+    int? amountPaise,
+    String? category,
+    String? priority,
+    String? date,
+    String? type,
+  }) {
+    return DemoTransaction(
+      id: id,
+      description: description ?? this.description,
+      amountPaise: amountPaise ?? this.amountPaise,
+      category: category ?? this.category,
+      priority: priority ?? this.priority,
+      date: date ?? this.date,
+      type: type ?? this.type,
+      source: source,
+    );
+  }
+
+  String get amountText {
+    final rupees = amountPaise ~/ 100;
+    final paise = amountPaise % 100;
+    return '${type == 'Income' ? '+' : '−'} ₹$rupees.${paise.toString().padLeft(2, '0')}';
+  }
+
+  static int? parseAmountPaise(String? value) {
+    final normalized = (value ?? '').trim();
+    if (!RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(normalized)) return null;
+    final parts = normalized.split('.');
+    final rupees = int.tryParse(parts[0]);
+    if (rupees == null) return null;
+    final paise = parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0'));
+    final total = rupees * 100 + paise;
+    if (total <= 0 || total > 100000000) return null;
+    return total;
+  }
+}
+
+class CsvImportRow {
+  CsvImportRow({
+    required this.date,
+    required this.description,
+    required this.amountPaise,
+    this.category = 'Other',
+    this.priority = 'Unclassified',
+    this.included = true,
+  });
+
+  final String date;
+  final String description;
+  final int amountPaise;
+  String category;
+  String priority;
+  bool included;
+  bool duplicate = false;
+}
+
+class CsvParseResult {
+  CsvParseResult({required this.rows, required this.errors});
+
+  final List<CsvImportRow> rows;
+  final List<String> errors;
+}
+
+class CsvImportParser {
+  static CsvParseResult parse(List<int> bytes) {
+    if (bytes.length > 100 * 1024) {
+      return CsvParseResult(rows: [], errors: ['File exceeds 100 KB']);
+    }
+
+    String text;
+    try {
+      text = utf8.decode(bytes, allowMalformed: false);
+    } on FormatException {
+      return CsvParseResult(rows: [], errors: ['File is not valid UTF-8']);
+    }
+    if (text.startsWith('\uFEFF')) text = text.substring(1);
+    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final records = _parseRecords(text);
+    if (records.isEmpty) {
+      return CsvParseResult(rows: [], errors: ['File is empty']);
+    }
+
+    final header = records.first.fields;
+    if (header.length != 3 ||
+        header[0] != 'date' ||
+        header[1] != 'description' ||
+        header[2] != 'amount') {
+      return CsvParseResult(
+        rows: [],
+        errors: ['Header must be exactly date,description,amount'],
+      );
+    }
+
+    final rows = <CsvImportRow>[];
+    final errors = <String>[];
+    for (var index = 1; index < records.length; index++) {
+      final record = records[index];
+      var valid = true;
+      if (record.fields.length != 3) {
+        errors.add('Row ${record.line}: expected 3 columns');
+        continue;
+      }
+      final date = record.fields[0].trim();
+      final description = record.fields[1].trim();
+      final amount = record.fields[2].trim();
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) || !_validDate(date)) {
+        errors.add('Row ${record.line}: invalid date');
+        valid = false;
+      }
+      if (description.isEmpty || description.length > 100) {
+        errors.add('Row ${record.line}: invalid description');
+        valid = false;
+      }
+      final paise = DemoTransaction.parseAmountPaise(amount);
+      if (paise == null) {
+        errors.add('Row ${record.line}: invalid amount');
+        valid = false;
+      }
+      if (valid && paise != null) {
+        rows.add(
+          CsvImportRow(
+            date: date,
+            description: description,
+            amountPaise: paise,
+          ),
+        );
+      }
+    }
+    if (records.length - 1 > 1000) {
+      return CsvParseResult(
+        rows: [],
+        errors: ['File exceeds 1000 transactions'],
+      );
+    }
+    return CsvParseResult(rows: rows, errors: errors);
+  }
+
+  static bool _validDate(String date) {
+    final parsed = DateTime.tryParse('${date}T00:00:00');
+    return parsed != null &&
+        parsed.year.toString().padLeft(4, '0') == date.substring(0, 4) &&
+        parsed.month.toString().padLeft(2, '0') == date.substring(5, 7) &&
+        parsed.day.toString().padLeft(2, '0') == date.substring(8, 10);
+  }
+
+  static List<_CsvRecord> _parseRecords(String text) {
+    final records = <_CsvRecord>[];
+    final fields = <String>[];
+    var field = StringBuffer();
+    var quoted = false;
+    var line = 1;
+    var recordLine = 1;
+    for (var index = 0; index < text.length; index++) {
+      final character = text[index];
+      if (character == '"' && quoted) {
+        if (index + 1 < text.length && text[index + 1] == '"') {
+          field.write('"');
+          index++;
+        } else {
+          quoted = false;
+        }
+      } else if (character == '"' && !quoted && field.isEmpty) {
+        quoted = true;
+      } else if (character == ',' && !quoted) {
+        fields.add(field.toString());
+        field = StringBuffer();
+      } else if (character == '\n' && !quoted) {
+        fields.add(field.toString());
+        records.add(_CsvRecord(recordLine, List<String>.from(fields)));
+        fields.clear();
+        field = StringBuffer();
+        line++;
+        recordLine = line;
+      } else {
+        field.write(character);
+      }
+    }
+    if (quoted) return records;
+    if (field.isNotEmpty || fields.isNotEmpty) {
+      fields.add(field.toString());
+      records.add(_CsvRecord(recordLine, List<String>.from(fields)));
+    }
+    return records;
+  }
+}
+
+class _CsvRecord {
+  const _CsvRecord(this.line, this.fields);
+
+  final int line;
+  final List<String> fields;
+}
