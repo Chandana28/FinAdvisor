@@ -1,12 +1,14 @@
 # FinAdvisor: restart handoff
 
-**Checkpoint date:** 28 December 2026
+**Checkpoint date:** 29 December 2026
 
 **Repository:** <https://github.com/Chandana28/FinAdvisor> (public)
 
 **Branch:** `main`
 
-**State:** Browser prototype reviewed; Flutter foundation passes analysis and widget tests. Further implementation is now authorized, starting with Android feasibility and APK validation.
+**State:** Phase 3 hardening is in progress, while Phase 2 MVP acceptance remains incomplete. The app is for fictional data only and is not production-safe.
+
+**Latest checkpoint:** Storage-read errors, malformed transaction/budget records, unsupported schema markers, invalid lock settings, and profile read errors now block the affected UI with a retry instead of presenting empty data. Flutter analysis and 18 tests passed. This does not cover failed writes, concurrent operations, interrupted deletion, or correct lifecycle authentication. Previous emulator navigation checks did not verify those workflows. No physical-device pilot or independent security assessment has been completed.
 
 ## 1. Read first
 
@@ -25,10 +27,10 @@ These files are the persistent handoff; retaining the old chat context or browse
 - Strict local-only financial processing: no app telemetry, advertising, cloud OCR/LLM, online banking connection, remote inference, sync, export, or portable backup.
 - Planned registration uses both email and phone to create one unverified local profile per installation. There is no email/SMS verification, online sign-in, or contact-based recovery. Planned profile updates and account deletion must work locally.
 - Priorities such as need/want are separate from spending categories and one-time/recurring context. The precise distinction between need and necessity remains open.
-- Use fictional data only in the current demos. Secure storage and app authentication have not been built.
-- Ask for user review after each delivered slice and keep progress documentation current.
-- Do not mark the entire feasibility phase complete: actual Android build/device validation and security/storage feasibility are outstanding.
-- Do not install tools system-wide without approval. Local tool downloads were authorized; Android license acceptance is still pending.
+- Use fictional data only in the current demos. Secure-storage and authentication hooks exist but are not security-verified.
+- Proceed independently; update documentation and commit and push coherent checkpoints.
+- Android build and emulator navigation have been verified; physical-device and security validation remain outstanding.
+- Do not install tools system-wide without approval. Local tools and Android license acceptance were completed.
 - The owner approved a **public** GitHub repository under `Chandana28`.
 
 ## 3. Delivered work and review history
@@ -91,7 +93,7 @@ date,description,amount
 - CSV duplicates are suggested by matching date, case-normalized description, and exact amount against existing rows and earlier rows in the file. This is not bank-grade reconciliation.
 - Users can override category/priority and exclude rows. Nothing is written to persistent storage.
 
-### Automated checks: last passed 28 December 2026
+### Automated checks
 
 From the project root:
 
@@ -109,7 +111,7 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-Result: analysis reported no issues; both widget tests passed. These checks do **not** prove an Android APK builds, launches, or meets privacy/security requirements.
+Result at the latest checkpoint: analysis reported no issues and 18 tests passed. A prior APK build and emulator navigation passed; these checks do **not** establish privacy/security or full workflow correctness.
 
 Prior browser checks exercised profile flows, expenses, filters, sample import corrections, cancellation, local CSV reading, repeated-import warnings, invalid-row blocking, and mobile-width overflow/navigation. Browser checks were performed interactively; they are not a persisted automated browser suite.
 
@@ -122,7 +124,7 @@ Installed locally:
 - Flutter **3.50.4**, bundled Dart **3.14.4**, in `.tools\flutter`.
 - Temurin JDK **21.0.13.1+2**, in `.tools\jdk-21.0.13.1+2`.
 - GitHub CLI **2.108.0**, in `.tools\gh\bin\gh.exe`.
-- Android command-line tools were downloaded under `.tools\android-sdk`, but the move/extraction encountered file locks. Installation is not certified complete.
+- Android SDK, build tools, emulator tools, and accepted licenses are available under `.tools\android-sdk`.
 - Flutter Pub cache used by the successful checks: `.tools\pub-cache`.
 - Node.js and Git were already available.
 
@@ -155,14 +157,14 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 ## 7. Known limitations and blockers
 
 - The earlier Pub access-denied/rename issue resolved on retry; do not describe it as a current validation blocker. If it returns, report the actual failing command and inspect file-lock causes rather than disabling security software or deleting shared directories.
-- Android SDK platform/build packages and licenses are pending. No APK build, emulator, or physical-device launch has been completed.
+- APK build and emulator navigation were completed. No physical-device launch or pilot has been confirmed.
 - The Flutter demo is a separate, smaller implementation, not a wrapper around or a full port of the browser UI.
 - Flutter 3.50's generated template uses `material_ui`; the final app follows that pattern. Imports from the deprecated `flutter/material.dart` were replaced, and the unused test import removed.
 - Android manifests omit INTERNET permission in main/debug/profile and set `allowBackup=false`. These source settings are not proof of final merged permissions, transfer/backup behavior, or absence of data leakage. Removing debug network permission can affect Flutter debugging/hot reload.
 - Android application ID/namespace is still `com.example.finadvisor`. SDK levels follow Flutter defaults. Release signing still uses the generated debug-signing placeholder. Do not distribute as a production app.
 - Browser data resets on refresh. Deleting a demo profile clears in-memory profile/transaction state, but static illustrative dashboard totals, chart/category examples, and budgets remain design examples; refresh reloads initial samples.
 - Browser CSV parsing handles a deliberately narrow fictional format, not bank/card/UPI statements. It does not reconcile transfers, card payments, refunds, income, or multiple currencies.
-- No local database, encrypted persistence, device authentication, cryptographic key lifecycle, secure deletion, OCR/PDF parser, actual financial advice, or release security assessment exists.
+- Secure-storage persistence and device-authentication hooks exist, but key lifecycle, app-lock correctness, secure deletion, and release security are not verified. No complete financial database, OCR/PDF parser, or actual financial advice exists.
 - There is no app account backend, verified identity, cloud backup, remote login, or recovery mechanism.
 - Public source availability does not imply a reuse license; none has been selected.
 
@@ -176,23 +178,17 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 - Local commit author configuration was set for the owner's personal identity, not the existing corporate Git identity. Commits include the requested Copilot co-author trailer.
 - Verify current remote parity with `git status --short --branch`, `git log -1 --oneline`, and `git ls-remote origin refs/heads/main` when credentials are available. Compare the remote branch hash to `git rev-parse HEAD`.
 
-## 9. Phase status: Phase 2 complete; Phase 3 started
+## 9. Phase status: Phase 2 incomplete; Phase 3 in progress
 
-1. Verify/complete the project-local Android command-line tools and SDK; obtain the owner's license acceptance. Identify a physical device or emulator and supported Android versions.
-2. [x] Project-local Android SDK, licenses, build tools, platform tools, and NDK completed.
-3. [x] Debug APK built successfully and inspected; package ID remains `com.example.finadvisor`, min SDK 24, target/compile SDK 36, and only the app-local dynamic-receiver permission was declared.
-4. [x] A medium-phone API 35 emulator booted, installed the debug APK, launched `MainActivity`, and displayed the four demo screens with no crash recorded.
-5. [x] Local secure-profile storage, fictional-contact validation, register/edit/delete UI, and device-authentication hooks are complete.
-6. [x] App-lock policy, secure-state persistence, migration schema marker, CSV review/import, and account-deletion confirmation are complete at MVP scope.
-7. [x] Manual transactions support exact paise, date, type, category, priority, edit, delete, and persistence.
-8. [x] Deterministic classification, duplicate warnings, search/filter, dashboard totals, category breakdown, budgets, and budget insights are complete.
-9. [x] Phase 2 is complete: analysis passes, 12 tests pass, APK builds, and emulator navigation has been verified without crash-buffer output.
-10. Phase 3 begins with independent security review, permission/network verification, accessibility, performance, low-storage, migration, recovery, and pilot gates.
-11. [~] Phase 3 hardening scope approved: API 35 emulator plus one agreed physical Android device, fictional local-only pilot data, security baseline, migration/failure testing, accessibility, performance, and release verification.
-12. [~] Phase 3 baseline passed: direct dependencies current, 13 tests pass, malformed CSV/JSON handling hardened, lifecycle relock added, APK built, and API 35 emulator navigation verified with no crash-buffer entry.
+1. [x] Project-local Android SDK, licenses, build tools, platform tools, and NDK installed; debug APK built and navigation observed on API 35 emulator.
+2. [~] Phase 2 demo foundations exist, but import review, monthly calculations, transfer/refund handling, persistence failures, and interrupted deletion need correction and acceptance testing.
+3. [~] Phase 3 startup read failures now block access and provide retry; 18 Flutter tests and analysis pass.
+4. [ ] Correct failed-write state handling and concurrent operations; test interrupted deletion and lifecycle authentication.
+5. [ ] Complete independent security assessment, migration, permissions/network/backup, accessibility, performance, low-storage, and release checks.
+6. [ ] Complete fictional-data pilot on the approved emulator and an agreed physical Android device.
 
 Product questions still open include supported institutions/formats, Android version/device matrix, required contact fields and data minimization, precise category/priority semantics, treatment of original receipts, legal advice boundaries, and delivery budget/team. Requirements.md contains the full decision list.
 
 ## 10. Suggested restart prompt
 
-> Read HANDOFF.md, README.md, and the implementation-progress section of Requirements.md. Confirm the repository and current Git state, summarize the remaining Android feasibility work, and propose the next small reviewable slice. Feature development is paused; wait for my approval before starting a new slice. Keep data local and fictional until security foundations are implemented and verified.
+> Read HANDOFF.md, README.md, and Requirements.md; confirm Git state and continue the unfinished MVP and Phase 3 hardening. Keep data fictional, update documentation, and commit and push coherent checkpoints. Do not mark release gates complete without evidence.

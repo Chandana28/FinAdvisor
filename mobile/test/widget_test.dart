@@ -5,10 +5,26 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  setUp(() {
+    _TestSecureStorage._values.clear();
+    _TestSecureStorage.failingReadKey = null;
+  });
+
+  FinAdvisorApp testApp() {
+    const storage = _TestSecureStorage();
+    return FinAdvisorApp(
+      controller: MvpController(
+        transactions: LocalTransactionRepository(storage: storage),
+      ),
+      profileRepository: LocalProfileRepository(storage: storage),
+    );
+  }
+
   testWidgets('shows the demo overview and its privacy warning', (
     tester,
   ) async {
-    await tester.pumpWidget(const FinAdvisorApp());
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
     expect(
       find.text('Fictional data only. Stored locally. No network sync.'),
       findsOneWidget,
@@ -17,7 +33,8 @@ void main() {
   });
 
   testWidgets('navigates between the demo screens', (tester) async {
-    await tester.pumpWidget(const FinAdvisorApp());
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Activity'));
     await tester.pumpAndSettle();
     expect(find.text('Your transactions'), findsOneWidget);
@@ -117,6 +134,7 @@ void main() {
         storage: const _TestSecureStorage(),
       ),
     );
+    await controller.load();
     await controller.add(
       DemoTransaction(
         id: 'existing',
@@ -142,6 +160,7 @@ void main() {
         storage: const _TestSecureStorage(),
       ),
     );
+    await controller.load();
     await controller.add(
       const DemoTransaction(
         id: 'budget-1',
@@ -173,7 +192,7 @@ void main() {
     expect(transactions.single.source, 'Manual');
   });
 
-  test('malformed secure JSON fails safely', () async {
+  test('malformed secure JSON is rejected rather than replaced', () async {
     _TestSecureStorage.setValue(
       LocalTransactionRepository.transactionsKey,
       '{not-json',
@@ -185,8 +204,120 @@ void main() {
     final repository = LocalTransactionRepository(
       storage: const _TestSecureStorage(),
     );
-    expect(await repository.readAll(), isEmpty);
-    expect(await repository.readBudgets(), isEmpty);
+    await expectLater(repository.readAll(), throwsFormatException);
+    await expectLater(repository.readBudgets(), throwsFormatException);
+    expect(
+      _TestSecureStorage._values[LocalTransactionRepository.transactionsKey],
+      '{not-json',
+    );
+    expect(
+      _TestSecureStorage._values[LocalTransactionRepository.budgetsKey],
+      '{not-json',
+    );
+  });
+
+  test('rejects invalid records, budgets and schema versions', () async {
+    final repository = LocalTransactionRepository(
+      storage: const _TestSecureStorage(),
+    );
+    _TestSecureStorage.setValue(
+      LocalTransactionRepository.transactionsKey,
+      '[{"description":"Legacy","amountPaise":100},42]',
+    );
+    await expectLater(repository.readAll(), throwsFormatException);
+    _TestSecureStorage.setValue(
+      LocalTransactionRepository.budgetsKey,
+      '{"Food":1.5}',
+    );
+    await expectLater(repository.readBudgets(), throwsFormatException);
+    _TestSecureStorage.setValue(LocalTransactionRepository.migrationKey, '2');
+    await expectLater(repository.readAll(), throwsFormatException);
+  });
+
+  test('failed load blocks mutations and preserves stored records', () async {
+    const original = '[{"description":"Legacy","amountPaise":100}]';
+    _TestSecureStorage.setValue(
+      LocalTransactionRepository.transactionsKey,
+      original,
+    );
+    _TestSecureStorage.failingReadKey = LocalTransactionRepository.budgetsKey;
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(
+        storage: const _TestSecureStorage(),
+      ),
+    );
+    await expectLater(controller.load(), throwsStateError);
+    await expectLater(
+      controller.add(
+        const DemoTransaction(
+          id: 'new',
+          description: 'New',
+          amountPaise: 100,
+          category: 'Other',
+          priority: 'Need',
+        ),
+      ),
+      throwsStateError,
+    );
+    expect(controller.items, isEmpty);
+    expect(
+      _TestSecureStorage._values[LocalTransactionRepository.transactionsKey],
+      original,
+    );
+  });
+
+  testWidgets('unreadable data blocks access and retry restores it', (
+    tester,
+  ) async {
+    const original = '[{"description":"Legacy","amountPaise":100}]';
+    _TestSecureStorage.setValue(
+      LocalTransactionRepository.transactionsKey,
+      original,
+    );
+    _TestSecureStorage.failingReadKey = LocalTransactionRepository.budgetsKey;
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Local data could not be opened'),
+      findsOneWidget,
+    );
+    expect(find.text('Activity'), findsNothing);
+    expect(
+      _TestSecureStorage._values[LocalTransactionRepository.transactionsKey],
+      original,
+    );
+    _TestSecureStorage.failingReadKey = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Activity'), findsOneWidget);
+    await tester.tap(find.text('Activity'));
+    await tester.pumpAndSettle();
+    expect(find.text('Legacy'), findsOneWidget);
+  });
+
+  testWidgets('invalid lock setting blocks access', (tester) async {
+    _TestSecureStorage.setValue(LocalProfileRepository.lockKey, 'invalid');
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Local data could not be opened'),
+      findsOneWidget,
+    );
+    expect(find.text('Activity'), findsNothing);
+  });
+
+  testWidgets('profile read failure disables profile changes', (tester) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    _TestSecureStorage.failingReadKey = LocalProfileRepository.profileKey;
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Local profile could not be opened.'), findsOneWidget);
+    expect(find.text('Register locally'), findsNothing);
+    _TestSecureStorage.failingReadKey = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Register locally'), findsOneWidget);
   });
 }
 
@@ -194,6 +325,7 @@ class _TestSecureStorage implements FlutterSecureStorage {
   const _TestSecureStorage();
 
   static final Map<String, String> _values = {};
+  static String? failingReadKey;
 
   static void setValue(String key, String value) {
     _values[key] = value;
@@ -226,7 +358,12 @@ class _TestSecureStorage implements FlutterSecureStorage {
     WebOptions? webOptions,
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
-  }) async => _values[key];
+  }) async {
+    if (key == failingReadKey) {
+      throw StateError('Simulated storage read failure');
+    }
+    return _values[key];
+  }
 
   @override
   Future<void> delete({

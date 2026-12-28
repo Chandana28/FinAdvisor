@@ -25,9 +25,16 @@ class FinAdvisorScope extends InheritedNotifier<MvpController> {
 }
 
 class FinAdvisorApp extends StatefulWidget {
-  const FinAdvisorApp({super.key, this.checkAppLock = false});
+  const FinAdvisorApp({
+    super.key,
+    this.checkAppLock = false,
+    this.controller,
+    this.profileRepository,
+  });
 
   final bool checkAppLock;
+  final MvpController? controller;
+  final LocalProfileRepository? profileRepository;
 
   @override
   State<FinAdvisorApp> createState() => _FinAdvisorAppState();
@@ -35,15 +42,18 @@ class FinAdvisorApp extends StatefulWidget {
 
 class _FinAdvisorAppState extends State<FinAdvisorApp>
     with WidgetsBindingObserver {
-  final controller = MvpController();
-  final profileRepository = LocalProfileRepository();
+  late final MvpController controller;
+  late final LocalProfileRepository profileRepository;
   final auth = LocalAuthentication();
   bool _checking = true;
   bool _locked = false;
+  bool _storageError = false;
 
   @override
   void initState() {
     super.initState();
+    controller = widget.controller ?? MvpController();
+    profileRepository = widget.profileRepository ?? LocalProfileRepository();
     WidgetsBinding.instance.addObserver(this);
     _start();
   }
@@ -51,39 +61,50 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (widget.controller == null) controller.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.checkAppLock) {
-      profileRepository.isLockEnabled().then((enabled) {
-        if (!mounted || !enabled) return;
-        setState(() => _locked = true);
-      });
+      profileRepository
+          .isLockEnabled()
+          .then((enabled) {
+            if (!mounted || !enabled) return;
+            setState(() => _locked = true);
+          })
+          .catchError((Object error) {
+            if (!mounted) return;
+            setState(() {
+              _storageError = true;
+              _checking = false;
+            });
+          });
     }
   }
 
   Future<void> _start() async {
-    if (!widget.checkAppLock) {
-      if (!mounted) return;
-      setState(() => _checking = false);
-    }
+    setState(() {
+      _checking = true;
+      _storageError = false;
+    });
     try {
       await controller.load();
+      await profileRepository.read();
+      final enabled = await profileRepository.isLockEnabled();
+      if (!mounted) return;
+      setState(() {
+        _locked = widget.checkAppLock && enabled;
+        _checking = false;
+      });
     } catch (_) {
-      // Widget/test hosts and devices without secure-storage plugin support
-      // still receive the fictional demo UI.
+      if (!mounted) return;
+      setState(() {
+        _storageError = true;
+        _checking = false;
+      });
     }
-    if (!widget.checkAppLock) {
-      return;
-    }
-    final enabled = await profileRepository.isLockEnabled();
-    if (!mounted) return;
-    setState(() {
-      _locked = enabled;
-      _checking = false;
-    });
   }
 
   Future<void> unlock() async {
@@ -117,6 +138,29 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
         ),
         home: _checking
             ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : _storageError
+            ? Scaffold(
+                body: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Local data could not be opened. '
+                          'Retry, and do not clear app data or uninstall.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: _start,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
             : _locked
             ? Scaffold(
                 body: Center(
@@ -144,7 +188,7 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
                   ),
                 ),
               )
-            : const DemoHome(),
+            : DemoHome(profileRepository: profileRepository),
       ),
     );
   }
@@ -561,32 +605,50 @@ class _PlanPageState extends State<PlanPage> {
 }
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
+  const ProfilePage({super.key, required this.profileRepository});
+
+  final LocalProfileRepository profileRepository;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  final profileRepository = LocalProfileRepository();
+  late final LocalProfileRepository profileRepository;
   final auth = LocalAuthentication();
   DemoProfile? profile;
   bool lockEnabled = false;
+  bool loading = true;
+  bool loadFailed = false;
 
   @override
   void initState() {
     super.initState();
+    profileRepository = widget.profileRepository;
     _load();
   }
 
   Future<void> _load() async {
-    final stored = await profileRepository.read();
-    final lock = await profileRepository.isLockEnabled();
-    if (!mounted) return;
     setState(() {
-      profile = stored;
-      lockEnabled = lock;
+      loading = true;
+      loadFailed = false;
     });
+    try {
+      final stored = await profileRepository.read();
+      final lock = await profileRepository.isLockEnabled();
+      if (!mounted) return;
+      setState(() {
+        profile = stored;
+        lockEnabled = lock;
+        loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        loadFailed = true;
+      });
+    }
   }
 
   Future<void> editProfile() async {
@@ -663,6 +725,20 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final controller = FinAdvisorScope.of(context);
+    if (loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (loadFailed) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Local profile could not be opened.'),
+            FilledButton(onPressed: _load, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -791,7 +867,9 @@ class _ProfileDialogState extends State<ProfileDialog> {
 }
 
 class DemoHome extends StatefulWidget {
-  const DemoHome({super.key});
+  const DemoHome({super.key, required this.profileRepository});
+
+  final LocalProfileRepository profileRepository;
 
   @override
   State<DemoHome> createState() => _DemoHomeState();
@@ -806,7 +884,7 @@ class _DemoHomeState extends State<DemoHome> {
       const OverviewPage(),
       const ActivityPage(),
       const PlanPage(),
-      const ProfilePage(),
+      ProfilePage(profileRepository: widget.profileRepository),
     ];
     return Scaffold(
       appBar: AppBar(

@@ -30,10 +30,10 @@ Emulator verification confirmed Android secure preferences contained `finadvisor
 
 CSV import is now being extended with a local `.csv` file picker, exact `date,description,amount` header validation, 100 KB and 1000-row limits, exact paise conversion, invalid-row reporting, and review-before-add UI. Duplicate detection and bank-format adapters remain separate future work.
 
-CSV import and the remaining Phase 2 MVP surface are complete at MVP scope: local file selection, exact parser limits, duplicate warnings, editable review classifications, confirmed selected-row import, search/filter, budgets, dashboard totals/net cash flow/category breakdown, app-lock toggle, and account/data deletion.
+Phase 2 is incomplete. Demo controls exist for import review, search/filter, budgets, dashboard, app lock, and deletion, but reviewed import classifications, monthly calculations, failure recovery, and security behavior are not fully correct or verified.
 
 Phase 3 is approved and in progress. Planned validation covers the security baseline and threat model, permissions/network/backup/release behavior, migration and secure-state failures, exact arithmetic, accessibility/usability/performance/low-storage tests, and a fictional local-only pilot on the API 35 emulator plus one agreed physical Android device.
 
-The first Phase 3 hardening pass upgraded the resolved vector_math dependency, added unterminated-CSV rejection, background app-lock relocking, migration fallback for legacy transaction JSON, malformed transaction/budget fail-safe reads, and 13 passing tests. Direct dependencies are all at current resolvable versions.
+The first Phase 3 hardening pass added unterminated-CSV rejection, legacy JSON defaults, and an unverified lifecycle-relock attempt. On 29 December 2026, storage-read failures, malformed records, unsupported schema markers, and invalid lock settings were changed to block access with a retry screen; analysis and 18 tests passed. This does not resolve failed writes, concurrent changes, interrupted deletion, or lifecycle-authentication correctness.
 
 The hardening APK was installed on the API 35 medium-phone emulator. Overview totals, Activity import/add controls, Plan budgets, Profile app-lock/delete controls, and persisted transaction data were visible; no crash-buffer entry was recorded.

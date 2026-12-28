@@ -2,7 +2,7 @@
 
 Android-first, local-only personal finance advisor prototype.
 
-**Status: checkpoint resumed; Android feasibility work is the active slice.**
+**Status: Phase 3 hardening in progress; Phase 2 MVP acceptance remains open.**
 
 Repository: [Chandana28/FinAdvisor](https://github.com/Chandana28/FinAdvisor) (public), branch `main`.
 
@@ -22,7 +22,7 @@ For CSV import, select [the fictional sample](prototype/sample-expenses.csv). Se
 |---|---|---|
 | [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
 | [x] 1. Prototype and feasibility | Complete | Browser and Flutter UI foundations, APK build, emulator launch, and Android feasibility verified. |
-| [x] 2. MVP build | Complete | Secure profile, exact-money transactions, persisted state, CSV review/import, classification, budgets, dashboard, insights, and account deletion delivered. |
+| [~] 2. MVP build | Incomplete | Demo foundations exist; correctness, reliability, and acceptance requirements remain open. |
 | [~] 3. Hardening and pilot | In progress | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
 | [ ] 5. Expansion | Not started | Each PDF/OCR, format, platform, backup, or local-AI feature has a separate accepted gate. |
@@ -64,20 +64,20 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
 ### Phase 2: MVP build
 
-- [x] Secure local persistence and key management.
-- [x] Device authentication and local profile management.
-- [x] Manual transaction entry and editing.
+- [~] Secure local persistence and key management: demo integration exists; failure and key-lifecycle verification remain open.
+- [~] Device authentication and local profile management: demo flows exist; authentication and deletion need testing.
+- [~] Manual transaction entry and editing: demo flows exist; failure and concurrency handling remain open.
 - [x] Exact paise conversion and fiction-only manual expense review implemented in the demo.
-- [x] Supported CSV review/import workflows.
-- [x] Deterministic classification rules, duplicate warnings, and category/priority transfer context.
-- [x] Dashboard totals, net cash flow, category breakdown, need/want, budgets, and explainable budget insights.
-- [x] Account deletion confirmation and app-owned secure-state clearing.
+- [~] CSV review/import: constrained demo exists; reviewed classifications, duplicate handling, and recovery need work.
+- [~] Deterministic classification and duplicate warnings exist; transfer reconciliation is incomplete.
+- [~] Dashboard and budget demos exist; monthly and transaction-type calculations need reconciliation.
+- [~] Account deletion UI exists; interrupted deletion and secure-state clearing need verification.
 
 ### Phase 3: Hardening and pilot
 
-- [~] Independent security baseline and threat-model review: manifest/permission, backup-exclusion, secure-state, app-lock, and deletion paths reviewed.
+- [ ] Independent security assessment and threat-model review.
 - [ ] Permission, dependency, network, backup, and release-signing verification.
-- [x] Migration, secure-state failure, malformed-data, lifecycle relock, and CSV malformed-field tests.
+- [~] Startup storage-read failures and malformed data now block access with retry; migration, write failures, deletion, and lifecycle relock remain insufficiently tested.
 - [ ] Accessibility, usability, performance, and low-storage testing.
 - [ ] API 35 emulator plus agreed physical-device validation.
 - [ ] Fictional local-only representative pilot and release checklist.
@@ -94,7 +94,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [ ] Additional statement formats and platforms.
 - [ ] Portable backup or local AI only after explicit privacy/security gates.
 
-The overall feasibility phase is not complete. The Flutter screens are a foundation only, not a feature-equivalent replacement for the browser prototype.
+The Flutter app is a fictional-data demo, not a completed MVP or production-safe application.
 
 ## Publication checkpoint
 
@@ -109,8 +109,8 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter dependency restoration succeeded. Analysis and both widget tests passed again at the publication checkpoint; the four Node.js tests and JavaScript syntax check also passed. For reproducible local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md). Local tools, caches, generated build outputs, machine-specific SDK paths, and signing keys must not be committed.
+Flutter analysis and 18 tests passed on 29 December 2026. Previous emulator checks covered navigation and selected persistence flows, not a full workflow or security assessment. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 
-See [Requirements.md](Requirements.md) for requirements, privacy boundaries, phase gates, and implementation status. Development resumes from the Android feasibility slice. Pause after each delivered slice for owner review.
+See [Requirements.md](Requirements.md) for requirements, privacy boundaries, phase gates, and implementation status.

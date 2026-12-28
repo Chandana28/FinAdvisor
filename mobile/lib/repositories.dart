@@ -23,8 +23,12 @@ class LocalProfileRepository {
     await storage.write(key: profileKey, value: jsonEncode(profile.toJson()));
   }
 
-  Future<bool> isLockEnabled() async =>
-      await storage.read(key: lockKey) == 'true';
+  Future<bool> isLockEnabled() async {
+    final value = await storage.read(key: lockKey);
+    if (value == null || value == 'false') return false;
+    if (value == 'true') return true;
+    throw const FormatException('Invalid app-lock setting');
+  }
 
   Future<void> setLockEnabled(bool enabled) async {
     await storage.write(key: lockKey, value: enabled ? 'true' : 'false');
@@ -44,38 +48,34 @@ class LocalTransactionRepository {
   static const migrationKey = 'finadvisor_data_schema';
   final FlutterSecureStorage storage;
 
-  Future<void> ensureSchema() async {
-    try {
-      final version = await storage.read(key: migrationKey);
-      if (version == null) {
-        await storage.write(key: migrationKey, value: '1');
-      }
-    } catch (_) {
-      // The marker is recoverable and must not prevent data access.
+  Future<void> ensureSchema({bool create = false}) async {
+    final version = await storage.read(key: migrationKey);
+    if (version != null && version != '1') {
+      throw const FormatException('Unsupported data schema');
+    }
+    if (version == null && create) {
+      await storage.write(key: migrationKey, value: '1');
     }
   }
 
   Future<List<DemoTransaction>> readAll() async {
     await ensureSchema();
-    try {
-      final stored = await storage.read(key: transactionsKey);
-      if (stored == null) return [];
-      final decoded = jsonDecode(stored);
-      if (decoded is! List) return [];
-      return decoded
-          .whereType<Map>()
-          .map(
-            (value) =>
-                DemoTransaction.fromJson(Map<String, dynamic>.from(value)),
-          )
-          .toList();
-    } catch (_) {
-      return [];
+    final stored = await storage.read(key: transactionsKey);
+    if (stored == null) return [];
+    final decoded = jsonDecode(stored);
+    if (decoded is! List) {
+      throw const FormatException('Invalid transaction data');
     }
+    return decoded.map((value) {
+      if (value is! Map<String, dynamic>) {
+        throw const FormatException('Invalid transaction record');
+      }
+      return DemoTransaction.fromJson(value);
+    }).toList();
   }
 
   Future<void> writeAll(List<DemoTransaction> transactions) async {
-    await ensureSchema();
+    await ensureSchema(create: true);
     await storage.write(
       key: transactionsKey,
       value: jsonEncode(
@@ -85,17 +85,14 @@ class LocalTransactionRepository {
   }
 
   Future<Map<String, int>> readBudgets() async {
-    try {
-      final stored = await storage.read(key: budgetsKey);
-      if (stored == null) return {};
-      final decoded = jsonDecode(stored);
-      if (decoded is! Map) return {};
-      return decoded.map(
-        (key, value) => MapEntry(key.toString(), (value as num).toInt()),
-      );
-    } catch (_) {
-      return {};
+    final stored = await storage.read(key: budgetsKey);
+    if (stored == null) return {};
+    final decoded = jsonDecode(stored);
+    if (decoded is! Map<String, dynamic> ||
+        decoded.values.any((value) => value is! int)) {
+      throw const FormatException('Invalid budget data');
     }
+    return decoded.map((key, value) => MapEntry(key, value as int));
   }
 
   Future<void> writeBudgets(Map<String, int> budgets) async {
@@ -119,19 +116,28 @@ class MvpController extends ChangeNotifier {
   bool loaded = false;
 
   Future<void> load() async {
-    items = await transactions.readAll();
-    budgets = await transactions.readBudgets();
+    loaded = false;
+    final loadedItems = await transactions.readAll();
+    final loadedBudgets = await transactions.readBudgets();
+    items = loadedItems;
+    budgets = loadedBudgets;
     loaded = true;
     notifyListeners();
   }
 
+  void _requireLoaded() {
+    if (!loaded) throw StateError('Local data has not been loaded');
+  }
+
   Future<void> add(DemoTransaction transaction) async {
+    _requireLoaded();
     items.insert(0, transaction);
     await transactions.writeAll(items);
     notifyListeners();
   }
 
   Future<void> replace(DemoTransaction transaction) async {
+    _requireLoaded();
     final index = items.indexWhere((item) => item.id == transaction.id);
     if (index >= 0) items[index] = transaction;
     await transactions.writeAll(items);
@@ -139,12 +145,14 @@ class MvpController extends ChangeNotifier {
   }
 
   Future<void> remove(String id) async {
+    _requireLoaded();
     items.removeWhere((item) => item.id == id);
     await transactions.writeAll(items);
     notifyListeners();
   }
 
   Future<void> importRows(List<CsvImportRow> rows) async {
+    _requireLoaded();
     final added = rows
         .where((row) => row.included)
         .map(
@@ -166,6 +174,7 @@ class MvpController extends ChangeNotifier {
   }
 
   Future<void> setBudget(String category, int amountPaise) async {
+    _requireLoaded();
     if (amountPaise <= 0) {
       budgets.remove(category);
     } else {
@@ -176,6 +185,7 @@ class MvpController extends ChangeNotifier {
   }
 
   Future<void> deleteAllData() async {
+    _requireLoaded();
     items.clear();
     budgets.clear();
     await transactions.deleteAll();
