@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>FinAdvisor | UI prototype</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="csv.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="prototype-note"><strong>UI prototype</strong><span>Fictional data only &middot; Changes reset on refresh &middot; Not a secure app</span></div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview" data-go="overview" aria-label="FinAdvisor overview"><span class="brand-icon">f<span>.</span></span><span>finadvisor<small>YOUR MONEY, CLEARER</small></span></a>
+      <div class="sidebar-label">YOUR SPACE</div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-page="overview"><span class="nav-icon">&#9638;</span> Overview</button>
+        <button class="nav-item" data-page="activity"><span class="nav-icon">&#8644;</span> Transactions</button>
+        <button class="nav-item" data-page="plan"><span class="nav-icon">&#9673;</span> Spending plan</button>
+        <button class="nav-item" data-page="profile"><span class="nav-icon">&#9786;</span> Profile</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="privacy-icon">&#9672;</div>
+        <strong>Private by design</strong>
+        <p>Designed to keep your financial life on your device.</p>
+        <span>PROTOTYPE CONCEPT</span>
+      </div>
+      <div class="sidebar-user"><div class="avatar">A</div><div><strong>Alex Morgan</strong><small>Demo profile</small></div><span class="user-dots">&middot;&middot;&middot;</span></div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar"><div class="topbar-left"><span class="mobile-brand">f<span>.</span></span><span class="breadcrumb">Your finances <span>/</span> <strong id="breadcrumb">Overview</strong></span></div><div class="top-actions"><span class="offline-pill"><span></span> DEMO MODE</span><button class="avatar top-avatar" data-go="profile" aria-label="Open profile">A</button></div></header>
+      <div class="content" id="app" aria-live="polite"></div>
+      <div class="mobile-nav" aria-label="Mobile navigation">
+        <button data-page="overview" class="active"><span>&#9638;</span>Home</button>
+        <button data-page="activity"><span>&#8644;</span>Activity</button>
+        <button data-page="plan"><span>&#9673;</span>Plan</button>
+        <button data-page="profile"><span>&#9786;</span>Profile</button>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="entry-dialog" aria-labelledby="dialog-title">
+    <form id="entry-form">
+      <div class="dialog-heading"><div><p class="eyebrow">TRY IT OUT</p><h2 id="dialog-title">Add a demo expense</h2></div><button type="button" class="icon-button" data-close-dialog aria-label="Close dialog">&times;</button></div>
+      <p class="dialog-copy">Use fictional details only. Entries disappear when you refresh.</p>
+      <label for="merchant">Description</label><input id="merchant" name="merchant" maxlength="40" required placeholder="e.g. Coffee shop">
+      <label for="amount">Amount (&#8377;)</label><input id="amount" name="amount" type="number" min="0.01" max="1000000" step="0.01" required placeholder="0.00">
+      <label for="category">Category</label><select id="category" name="category"><option>Food & dining</option><option>Groceries</option><option>Transport</option><option>Shopping</option><option>Bills & utilities</option><option>Other</option></select>
+      <label for="priority">Priority</label><select id="priority" name="priority"><option>Want</option><option>Need</option><option>Unclassified</option></select>
+      <div class="dialog-actions"><button type="button" class="button secondary" data-close-dialog>Cancel</button><button type="submit" class="button primary">Add expense</button></div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form id="delete-form">
+      <div class="dialog-heading"><div><p class="eyebrow">DEMO ACCOUNT</p><h2 id="delete-title">Delete this demo profile?</h2></div><button type="button" class="icon-button" data-close-delete aria-label="Close dialog">&times;</button></div>
+      <p class="dialog-copy">This clears the demo profile and transactions from memory and returns to registration. The real app will require device authentication and delete app-owned data. This prototype does not implement authentication or secure deletion.</p>
+      <label class="confirm-label"><input type="checkbox" required> I understand this only demonstrates the deletion flow.</label>
+      <div class="dialog-actions"><button type="button" class="button secondary" data-close-delete>Cancel</button><button type="submit" class="button danger">Delete demo profile</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

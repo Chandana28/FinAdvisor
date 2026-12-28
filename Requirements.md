@@ -1,0 +1,281 @@
+# Personal finance advisor: product requirements and delivery plan
+
+**Status:** Draft for discussion
+
+**Date:** 28 December 2026
+
+**Product:** Working title: FinAdvisor
+
+### Decisions recorded for the initial prototype
+
+- **Target:** Android first; use an interactive browser prototype for early UI review before building the mobile app.
+- **Implementation:** Flutter, with Android as the first target. Set up development tools inside the project rather than changing system-wide settings.
+- **Privacy and recovery:** Strict local-only; no export or portable backup. Device loss, app removal, or reset can permanently erase data. Any change requires a new product decision.
+- **Prototype boundary:** Use fictional data only. The browser prototype is not a secure financial app and must not accept real personal or financial information.
+
+### Implementation progress
+
+- **Discovery:** Android-first, strict no-export, local unverified registration, and browser-first UI review decisions recorded. Android OS/device coverage and specific statement formats remain open.
+- **Phase 1 prototype, in progress:** A browser-only demo covers onboarding, a local-profile flow, dashboard, sample transactions, budgets, and import review. A local CSV proof of concept reads a documented fictional expense format, validates rows, flags exact potential duplicates, and allows corrections before adding. Demo data remains in memory and resets on refresh.
+- **Flutter foundation created, not verified:** An Android Flutter project now contains overview, activity, plan, and profile demo screens plus two widget tests. This is not feature-equivalent to the browser prototype. Source manifests omit network permission and disable application backup; merged-manifest and device behavior are not yet checked.
+- **Not yet implemented:** A working/verified Android build, mobile profile management, device authentication, encrypted storage, secure deletion, real bank/UPI statement formats, PDF/OCR parsing, persistent records, real financial calculations, or financial advice. The prototypes are not suitable for real user data.
+- **Verification so far:** Browser checks cover demo registration, profile editing and deletion, input validation, expense entry, filtering, and mobile-width layouts. Import review was checked for duplicate exclusion, empty selection, classification corrections, adding rows, updated demo totals, cancellation, local sample CSV reading, repeat-import warnings, and invalid-row blocking. Node.js tests cover the CSV parser and its exact minor-unit conversion; JavaScript syntax was checked.
+- **Environment:** Project-local Flutter 3.50.4 and JDK 21 version checks succeeded. Flutter dependency restoration is blocked by Windows file-access/rename errors, including with a fresh cache, so clean analysis and widget-test execution are pending. Android command-line tool installation encountered file-access errors; SDK platform/build packages, licenses, and an Android device or emulator are pending.
+- **Review status:** The initial dashboard, local-profile workflow, sample import review, and sample CSV proof of concept have each been approved for the next slice. Phase 1 remains in progress; the Android storage and device-authentication feasibility checks are outstanding.
+- **Review cadence:** Pause after each delivered slice for user review before proceeding; update this progress section with what was built, verified, and remains outstanding.
+- **Halt checkpoint:** The owner requested a halt after this slice and publication to their personal GitHub account. No next-phase development is authorized by this checkpoint. The root README records completed work and explicit blockers; the full feasibility phase is not marked complete.
+- **Publication status:** Public destination `Chandana28/FinAdvisor` selected. GitHub device authorization did not produce an authenticated CLI session despite user confirmation; remote publication remains pending and is not marked complete.
+
+## 1. Product vision
+
+Help individuals understand their spending, identify practical ways to improve it, and track progress without sending their financial information to a server. The app should work offline and make it easy to review and correct imported data.
+
+The initial product is a **personal budgeting and spending-coaching tool**, not a bank, investment platform, tax adviser, or substitute for a licensed financial adviser. It must not move money or recommend specific investments.
+
+## 2. Goals and success measures
+
+### Goals
+
+1. Capture spending with less manual effort.
+2. Provide an accurate, understandable view of income, spending, and cash movement.
+3. Offer useful suggestions that the user can inspect, dismiss, or apply.
+4. Keep processing and retained financial data on the device.
+5. Make corrections, deletion, and data recovery understandable.
+
+### Proposed launch measures
+
+These are initial targets, not verified claims. Establish baselines on representative, consented test data and agree on acceptance criteria before implementation.
+
+| Measure | Initial target and measurement |
+|---|---|
+| Offline operation | All in-scope features work in airplane mode after installation and any explicitly disclosed initial setup; the app makes no network requests in normal use. |
+| Import accuracy | At least 95% transaction-row recall and 99% amount accuracy on the agreed supported-statement test set. Report precision and results by format as well; do not generalize to unsupported documents. |
+| Classification | At least 85% correct top-level categories on a labeled, representative test set; uncertain items must be reviewable. |
+| User control | 100% of imports present a review before saving, and every transaction can be edited or deleted. |
+| Security | Zero critical or high-severity issues outstanding at release; remediation and independent review cover the agreed threat model. |
+| Usability | In moderated tests, at least 8 of 10 participants can import a supported statement, correct an item, and find monthly spending without assistance. |
+| Performance | Agree target devices and sample sizes in Phase 0; measure import time, startup, storage, and battery rather than setting arbitrary universal limits. |
+
+Do not collect analytics to measure these targets: use opt-in local testing, laboratory measurements, or manually supplied feedback outside the app.
+
+## 3. Users and assumptions
+
+- **Primary user:** An individual who wants to understand and improve personal spending.
+- **Initial market assumption:** India, because UPI was mentioned. Support INR, Indian date formats, and common Indian payment descriptions; other currencies and locales should be designed for but not assumed to be in the first release.
+- **Initial devices:** Android first, with supported OS versions and devices to be selected before development. A second platform has separate implementation and testing costs.
+- **Connectivity:** The app does not connect to banks, UPI providers, financial institutions, advertising services, or AI services. The user manually chooses files and enters transactions.
+- **User profile:** Registration creates one local profile per app installation using an email address and phone number. Neither is verified or usable for remote sign-in or recovery; access is protected by the device's supported authentication mechanisms.
+- **Financial information:** Some statements contain balances, account identifiers, and personal details. Minimize what is retained; masking on screen alone is not data minimization.
+- **Product decisions remain open:** In particular, supported Android versions, import formats, and whether a locally bundled language model is worthwhile need explicit approval.
+
+## 4. Scope and priorities
+
+### MVP
+
+- Local app lock and encrypted local storage.
+- Local user registration, profile updates, and account deletion.
+- Manual income, expense, and transfer entry.
+- Import transaction data from a small, explicitly named set of CSV statement formats; map columns and review transactions before saving.
+- Transaction categories, user-defined tags, corrections, and simple local categorization rules.
+- Duplicate warnings and transfer identification with user confirmation.
+- Monthly dashboard, filters, budgets, and simple, explainable spending insights.
+- Offline operation; no telemetry, online accounts, remote inference, or advertising.
+- User-controlled deletion and an explicit, tested recovery/backup decision.
+
+### Later, subject to validation
+
+- On-device extraction from supported text PDFs, followed by scanned PDFs and receipt images using on-device OCR.
+- Expanded bank, card, and UPI formats; recurring-payment detection and longer-term trends.
+- A portable backup only if the strict no-export decision is explicitly revisited and approved.
+- Optional on-device natural-language explanations or Q&A, only if a bundled model meets device, quality, and privacy requirements.
+- Additional platforms, currencies, accessibility improvements beyond the baseline, and enhanced budgeting.
+
+### Out of scope unless explicitly approved
+
+Bank account aggregation, automatic bank syncing, payment initiation, cloud accounts or sync, cloud backup, social sharing, advertisements, data sales, financial-product referrals, investment execution, and individualized investment, tax, or legal advice.
+
+## 5. Privacy boundary and security
+
+### 5.1 Meaning of local-only
+
+Financial data, profile details including email address and phone number, derived insights, prompts, model inputs and outputs, diagnostics, and identifiers must not be sent from the app to any remote service. The app must not contain analytics, remote crash reporting, ad SDKs, cloud OCR, cloud LLMs, remote feature flags, or remote logging. Prefer no network permission or entitlement; verify that dependencies do not introduce network access. If a platform requires a network capability for a justified reason, document it, obtain product approval, and independently verify that no app data is transmitted.
+
+The app also must not silently export data to other apps, operating-system services, shared storage, or device backups. Disable or exclude app data from OS/cloud backups where platform controls permit, and verify actual platform behavior. A file chosen from a cloud-backed document provider may already reside remotely or be downloaded by that provider outside the app's control: explain this before import and offer local sources. The app cannot guarantee what the OS, keyboard, accessibility services, screenshots, device owner, or a compromised device does outside its sandbox.
+
+**Trade-off:** Strict no-export and no-backup operation means data can be permanently lost if the device is lost, reset, damaged, or the app is uninstalled. If recovery is required, the privacy rule needs an explicit, separately approved exception for a user-initiated encrypted export to a chosen destination. No automatic external copy. Provide a clear warning that the chosen destination may sync elsewhere and that a lost backup password may make recovery impossible. Do not claim both absolute no-data-leaves-device and portable recovery.
+
+App-store downloads, installation, OS updates, and any user-initiated external feedback occur outside the app's financial-data processing boundary; explain this distinction. Ship offline processing components with the app or through a separately approved, privacy-reviewed distribution method rather than silently downloading models at runtime.
+
+### 5.2 Security requirements
+
+- Threat-model lost or stolen devices, unauthorized local access, malicious documents, sensitive data leakage, and compromised devices. State residual risks; no app can guarantee complete security.
+- Encrypt sensitive persistent data and temporary files using established, maintained platform or library implementations; do not invent cryptography. Protect encryption keys using Android Keystore or Apple Keychain/Secure Enclave as appropriate and platform-supported device protection.
+- Offer app lock using the device's supported authentication mechanisms, including biometrics where available. Define timeout, background locking, failed-attempt behavior, device-credential fallback, and accessibility requirements for each platform. Never store biometric data in the app.
+- Minimize retained originals and metadata. Default to extracting necessary fields without retaining the original document; if original retention is offered, make it explicit and encrypted. Remove temporary plaintext and app-owned caches when no longer needed, including on failure or cancellation.
+- Keep imported files in private app storage when copying is needed. Treat PDFs, images, and CSVs as untrusted: validate type and size, bound resource consumption, and handle malformed or password-protected files without crashing. Request only permissions necessary for the chosen import mechanism.
+- Avoid sensitive values in logs, notifications, crash reports, clipboard, recent-app previews, and screenshots where platform controls allow; document limitations. Financial notifications should hide amounts and merchant names by default.
+- Provide clear delete-all and per-record deletion. Delete app-owned database records, retained originals, and associated caches. Explain that secure physical erasure cannot be guaranteed on flash storage or for copies outside app control.
+- Keep dependencies current, review licenses and SDK behavior, pin and verify release artifacts as appropriate, and have a vulnerability-response process. Perform security review and platform-specific verification before release.
+
+## 6. Functional requirements
+
+### 6.1 Onboarding and settings
+
+- Explain the local-only design, device-loss consequences, supported formats, and limits of advice before the user imports data.
+- Let the user choose currency, preferred date format, budgeting period, and optional notification settings. Default appropriately for the selected locale.
+- Provide an accessible way to configure app lock, manage categories, export or restore only if approved, and delete data.
+- Guide the user through local registration with an email address and phone number before using the financial features. No online account or identity verification is involved.
+
+### 6.1.1 Local user management
+
+- **Register:** Collect an email address and phone number to create one profile in the current app installation. Validate that entries are reasonably well-formed locally, show actionable errors, and allow correction before saving. Explain why these details are requested and that they remain on the device.
+- **Verification and identity:** Do not send confirmation emails or SMS messages, request OTPs, or claim to verify ownership or identity. Format validation does not establish that a contact detail belongs to the user or is reachable.
+- **Access:** Use the app lock described in Section 5.2. The email and phone number are profile details, not login credentials or proof of ownership. There is no email/phone-based password reset, cross-device sign-in, or remote account recovery.
+- **View and update:** Allow the authenticated user to view and edit either contact detail in settings. Validate changes locally and save them without affecting financial records. The app must not display an updated detail as verified.
+- **Delete account:** Require local reauthentication and an explicit, irreversible confirmation that describes the data to be deleted. Deleting the profile also deletes its app-owned financial accounts, transactions, imports, budgets, rules, insights, retained documents, and associated caches. Return to registration after completion; a new registration does not recover the old data.
+- **Deletion limits and failures:** Explain that separately exported copies, if backup is approved, and files outside the app's control are not deleted. Handle interrupted or failed deletion explicitly and allow the user to retry; do not report success until app-owned data removal completes. Physical erasure limitations in Section 5.2 still apply.
+- **Scope:** The MVP supports one local profile per installation. Multiple profiles, shared-device isolation, and online identity services require a separate product and security decision.
+
+### 6.2 Data entry and import
+
+- **Manual entry:** Create and edit transactions with date, amount, direction/type, currency, category, optional merchant, account, notes, tags, and expense attributes.
+- **CSV import:** Use the OS file picker; support a documented list of tested formats and a manual column-mapping flow for suitable CSVs. Show source, interpreted account and currency, dates, number of rows, and parsing errors. Never silently discard rows.
+- **Review:** Present an editable preview, potential duplicates, ambiguous dates, invalid rows, and low-confidence classifications. Users can exclude or correct rows and cancel without saving. Confirm the final import count and explain rows not imported.
+- **Subsequent formats:** For supported text PDFs, extract transaction rows locally. For scanned PDFs and receipts, process images and OCR locally, present the recognized fields and confidence or uncertainty, and require confirmation. Do not promise universal bank-format support.
+- **Receipt handling:** A receipt can contain merchant, date, total, tax, and item lines. Support only fields actually extracted; identify the total to avoid counting both line items and total as separate spending. A receipt can be linked to an existing transaction rather than creating a second expense.
+- **Protected documents:** Prompt for a password locally when the chosen library supports the document. Do not retain it; otherwise explain that the user must provide an accessible supported file.
+- Clearly distinguish initial account balance, income, expense, refund, transfer, and card payment. Do not treat card bill payments or internal transfers as new spending if the underlying purchase is already counted. Allow unresolved cases and manual correction.
+- Detect possible duplicates using available fields such as amount, date, account, and description; let the user decide. Similar values are not proof of duplication. Preserve provenance so imports can be inspected and undone without deleting unrelated manually edited records.
+- Never ask the user to upload online banking credentials, UPI PINs, card PINs, OTPs, or passwords other than a local document or backup password when needed.
+
+### 6.3 Transaction model and classification
+
+Keep these concepts separate:
+
+1. **Transaction type:** Expense, income, transfer, refund, card payment, or adjustment.
+2. **Spending category:** Groceries, housing, utilities, transport, dining, health, education, entertainment, and other customizable categories.
+3. **Priority:** Need, want, or unclassified. “Necessity” is potentially synonymous with “need”; do not impose two conflicting meanings without user agreement.
+4. **Frequency or context:** One-time, recurring, or unknown; optional user-defined tags.
+
+A transaction can have a category, priority, and frequency at the same time. Allow users to create, rename, merge, or archive categories without losing history. Let users correct classifications in bulk and define transparent merchant/description rules. Rules run on device; show when a rule was applied and allow overrides. Uncertain classification stays visibly unclassified rather than being presented as fact.
+
+Retain the original signed amount and currency, transaction date, source/import reference, and any normalized merchant separately from the original description where needed for verification. Store money in integer minor units or another exact decimal representation, never floating point. Do not combine different currencies into a total without a clearly specified, locally supplied exchange-rate policy.
+
+### 6.4 Overview, budgets, and insights
+
+- Show monthly income, expenses, net cash flow, category breakdown, need/want distribution, and changes over time. Clearly state the period, included accounts, and whether values are incomplete.
+- Show pending or uncertain entries separately where supported. Refunds reduce spending only when appropriately identified; avoid including transfers in spending or income.
+- Provide searchable and filterable transaction history by period, category, account, merchant, type, priority, and review status.
+- Allow users to set optional overall and category budgets and view progress. Define budget periods, carryover behavior, and treatment of refunds; the MVP can omit carryover if stated.
+- Generate local, rule-based suggestions such as unusually high discretionary spending or a category exceeding a user-set budget. Show the period, calculation, relevant data, and assumptions; distinguish observations from recommendations. Allow dismissal, adjustment, and opting out.
+- Do not infer affordability, savings capacity, debt suitability, or risk tolerance from incomplete data. Never make guarantees or suggest that financial outcomes are assured.
+- Local reminders are optional, configurable, and disabled by default; their content must not expose sensitive financial details by default.
+
+### 6.5 Optional future on-device AI
+
+- A model is not required for the MVP. Start with deterministic categorization and explainable rules.
+- Before adding AI, evaluate a small on-device model on representative devices for accuracy, hallucinations, size, performance, battery use, offline packaging, licensing, and privacy.
+- Keep prompts, context, inference, embeddings, and outputs local. Limit input to necessary data and do not train on user data without explicit consent.
+- Label generated text as potentially inaccurate, provide supporting transaction references where practical, allow correction, and prevent it from presenting unsupported facts or regulated personalized advice as authoritative.
+
+### 6.6 Data control and lifecycle
+
+- Users can edit or delete individual transactions, remove an import with a clear preview of consequences, and delete all app-owned data.
+- Define how corrections, rules, and linked receipts are handled when an import is undone; request confirmation before irreversible actions.
+- If portable encrypted backup is approved, require explicit creation and restoration, password handling, version compatibility, integrity checking, and a tested recovery process. Never silently upload backups; be clear that a destination outside the app is an exception to the strict boundary.
+
+## 7. Data model: conceptual
+
+| Entity | Core fields / purpose |
+|---|---|
+| User profile | Local identifier, email address, phone number, and local preferences. Contact details are unverified and stored under the same protections as financial data. |
+| Financial account | Local identifier, user-supplied label, type, currency, optional masked reference. Never require online banking credentials. |
+| Transaction | Local identifier, date, exact amount and currency, type, account, original description, normalized merchant, category, priority, frequency, review status, optional note, source reference. |
+| Category / tag / rule | User-controlled organization and deterministic classification rules. |
+| Import | Source type, local timestamp, parser version, row counts, review status, and references needed for audit and undo; avoid storing unnecessary original content. |
+| Receipt link | Optional relationship to a transaction, extracted fields, and a retained original only if explicitly enabled. |
+| Budget | Period, amount, scope/category, currency, and user settings. |
+| Insight | Type, period, inputs or reproducible calculation, status, and user dismissal. |
+
+Represent account transfers and credit-card payments as linked records where both sides are available. Imports may be incomplete or overlap: keep unresolved matches visible rather than making irreversible assumptions.
+
+## 8. Non-functional requirements
+
+- **Offline and privacy:** Meet Section 5 with no network-dependent core feature. Verify through permission inspection, dependency review, and monitored testing.
+- **Correctness:** Reconcile imported row counts and financial totals; explicitly handle date ambiguity, credits/debits, refunds, duplicates, partial periods, and rounding.
+- **Reliability:** Changes and imports must be atomic or recoverable after interruption. Preserve confirmed data across app upgrades; test migrations and low-storage conditions.
+- **Performance:** Agree device classes, dataset sizes, timing thresholds, storage and battery budgets before release. Large or unsupported files must fail with actionable messages instead of exhausting resources.
+- **Accessibility:** Support platform accessibility features, screen readers, scalable text, sufficient contrast, and non-color-only cues; test key workflows.
+- **Transparency:** Clearly show what is supported, assumptions behind insights, data location, and sources of uncertainty.
+- **Compatibility:** Define OS support, local encryption/key behavior, and testing matrix per platform; verify offline availability of every chosen library and model.
+- **Maintainability:** Separate import adapters, normalization, classification, calculations, storage, and UI so formats can be updated and tested independently.
+- **Legal and regulatory:** Obtain qualified legal advice for target markets, disclosures, retention obligations, consumer protection, and whether actual features constitute regulated financial advice. India's applicable privacy and financial-advice rules should be assessed, not assumed inapplicable because processing is local.
+
+## 9. Representative user journeys
+
+1. **First use:** Read the privacy and loss warning, register a local profile with email and phone, configure device authentication, set locale, and create a financial account label.
+2. **Import:** Select a supported local CSV, map columns if needed, review errors and duplicates, correct categories, and confirm the import.
+3. **Understand spending:** Open a monthly dashboard, filter to dining, inspect transactions, and correct a mistaken classification.
+4. **Improve a habit:** Set a dining budget; review a local insight with supporting calculations and dismiss it or update the budget.
+5. **Add a receipt later:** Extract receipt fields locally, review them, and link the receipt to an existing transaction to prevent double counting.
+6. **Device change:** If portable backups are approved, explicitly export an encrypted backup and restore it on a supported device. Otherwise, onboarding and settings clearly warn that data cannot be transferred.
+7. **Manage profile:** Update an email address or phone number locally, or reauthenticate and confirm account deletion after reviewing its permanent effects.
+
+## 10. Phased delivery plan
+
+Timelines below are planning ranges, not commitments. They assume a small dedicated team, one initial platform, timely decisions, and access to representative test data. Phases can overlap where dependencies allow; discovery may change scope or estimates.
+
+| Phase | Indicative duration | Deliverables and exit criteria |
+|---|---:|---|
+| **0. Discovery and decisions** | 2–3 weeks | Interview target users; confirm platform, local-only/backup boundary, markets, advice boundaries, source formats, and device matrix. Create sample datasets with permission or synthetic data; define threat model, metrics, and MVP acceptance tests. Exit: decisions and feasible scope approved. |
+| **1. Prototype and feasibility** | 2–4 weeks | Clickable registration, profile management, onboarding, import-review, dashboard, and correction flows; offline proof of concept for selected CSVs, exact money handling, local storage, and device authentication. Test import quality and usability. Exit: technical and privacy feasibility demonstrated; revise estimates. |
+| **2. MVP build** | 6–10 weeks | Deliver secure local foundation, local registration and profile management, manual entry, supported CSV import and review, classification and rules, duplicate/transfer handling, dashboard, budgets, local insights, and account deletion. Implement automated tests and migration strategy. Exit: feature acceptance tests pass on agreed devices. |
+| **3. Hardening and pilot** | 3–5 weeks | Threat-model review, independent security assessment, permission/network verification, accessibility and performance testing, recovery-policy validation, and opt-in pilot with representative data. Fix release-blocking issues; finalize privacy notice and support documentation. Exit: release criteria below met. |
+| **4. Controlled launch and learning** | 2–4 weeks, then ongoing | Publish to selected platform, provide support and a security-update process, collect voluntary feedback outside the app, and monitor issues without app telemetry. Exit: stable support and evidence for next investment. |
+| **5. Expansion** | Separately estimated | Add text PDFs, then OCR and receipt linking; broaden supported formats and platforms; consider approved encrypted backup and/or local AI only after feasibility and privacy review. Each feature has its own acceptance and security gate. |
+
+**Indicative MVP through pilot:** roughly 13–22 weeks if phases are sequential; launch and later expansion are additional. Re-estimate during discovery to account for local user management, staffing, platform constraints, security findings, and import complexity.
+
+### Dependencies
+
+- Phase 1 follows the product and privacy decisions in Phase 0; Phase 2 relies on the prototype proving selected formats and storage approach.
+- The pilot and release depend on functional, security, privacy, and recovery-policy validation; PDF/OCR and AI do not block the CSV-based MVP.
+- Backup implementation depends on an explicit exception to strict no-export. A second platform depends on separate feasibility and test coverage.
+
+## 11. Release acceptance checklist
+
+- [ ] Core workflows pass in airplane mode and monitored tests show no app-originated network requests; permissions and dependencies match the privacy boundary.
+- [ ] Registration, profile updates, and authenticated account deletion work offline; invalid input, interrupted deletion, and re-registration are tested. Email and phone are never presented as verified or usable for recovery.
+- [ ] Supported format list, sample datasets, row/amount accuracy, category accuracy, and known limitations are documented against the targets or explicitly accepted with a remediation plan.
+- [ ] Tests cover imports, malformed and password-protected files, corrections, undo, duplicate review, UPI/card/transfer overlap, refunds, exact arithmetic, and interrupted imports.
+- [ ] Calculations reconcile to reviewed source data, and unsupported or ambiguous rows remain visible for action.
+- [ ] Encryption, key protection, app lock, OS backup exclusions, deletion, upgrade migration, and temporary-file handling are verified on the supported device matrix.
+- [ ] Independent security review is complete and no critical or high-severity issues remain open; other risks are documented and accepted by the product owner.
+- [ ] Accessibility, usability, performance, and low-storage tests meet agreed thresholds; privacy and device-loss notices are understandable.
+- [ ] Advice boundaries, legal review, support process, dependency licenses, and incident-response ownership are documented.
+- [ ] If backup is not approved, loss and uninstall consequences are disclosed. If approved, explicit export/restore and the privacy exception are tested and documented.
+
+## 12. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Poor OCR or inconsistent statement layouts | Start with named CSV formats, representative fixtures, editable previews, visible errors, and gradual format expansion. |
+| Double-counted UPI, card payments, transfers, or receipt totals | Classify transaction types separately, flag possible matches, and require user confirmation for ambiguous links. |
+| Incorrect or misleading advice | Use transparent rules and source data, surface missing information, allow corrections, and limit claims and regulated advice. |
+| Lost device or corrupted data | Explain loss risk early; decide whether explicitly encrypted external backup is acceptable. Test any approved restore path. |
+| Data leaks through SDKs, OS backups, or logs | Minimize dependencies and data, review permissions and SDK behavior, exclude backups where supported, and test actual behavior. |
+| Device compromise or OS/provider behavior | State the boundary and residual risk; use platform protections without promising immunity. |
+| On-device model too large, slow, or unreliable | Keep AI optional; benchmark early and retain rule-based functionality. |
+| Regulatory or store requirements change | Obtain current professional review before launch and re-review material feature changes. |
+
+## 13. Decisions needed before implementation
+
+1. Which platform is first, and which OS versions and devices are supported?
+2. Is the first market India only? Which languages, currencies, institutions, and specific statement formats matter most?
+3. What Android versions and device classes should be supported? Strict no-export and no portable backup are the current decisions.
+4. Which expenses and accounts are in scope: cash, shared accounts, loans, investments, business expenses, or only personal bank/card/UPI transactions?
+5. Should “need” and “necessity” be synonyms, or should the user define separate meanings? What default categories and budget behavior are wanted?
+6. Are original receipts ever retained, or should only extracted data be kept? Is manual receipt linking enough initially?
+7. What level of financial guidance is desired, and what legal review and disclosures are required in each market?
+8. What budget, team size, delivery date, accessibility target, and quantitative performance thresholds should govern the plan?
+9. Why are both email and phone required for a local-only profile, and should either become optional to reduce retained personal data? Are multiple local profiles needed later?

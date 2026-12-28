@@ -1,0 +1,7 @@
+.tools/
+*.zip
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
