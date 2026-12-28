@@ -176,7 +176,7 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 - Local commit author configuration was set for the owner's personal identity, not the existing corporate Git identity. Commits include the requested Copilot co-author trailer.
 - Verify current remote parity with `git status --short --branch`, `git log -1 --oneline`, and `git ls-remote origin refs/heads/main` when credentials are available. Compare the remote branch hash to `git rev-parse HEAD`.
 
-## 9. Phase status: MVP build complete
+## 9. Phase status: Phase 2 complete; Phase 3 started
 
 1. Verify/complete the project-local Android command-line tools and SDK; obtain the owner's license acceptance. Identify a physical device or emulator and supported Android versions.
 2. [x] Project-local Android SDK, licenses, build tools, platform tools, and NDK completed.
@@ -188,6 +188,7 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 8. [x] Deterministic classification, duplicate warnings, search/filter, dashboard totals, category breakdown, budgets, and budget insights are complete.
 9. [x] Phase 2 is complete: analysis passes, 12 tests pass, APK builds, and emulator navigation has been verified without crash-buffer output.
 10. Phase 3 begins with independent security review, permission/network verification, accessibility, performance, low-storage, migration, recovery, and pilot gates.
+11. [~] Phase 3 hardening scope approved: API 35 emulator plus one agreed physical Android device, fictional local-only pilot data, security baseline, migration/failure testing, accessibility, performance, and release verification.
 
 Product questions still open include supported institutions/formats, Android version/device matrix, required contact fields and data minimization, precise category/priority semantics, treatment of original receipts, legal advice boundaries, and delivery budget/team. Requirements.md contains the full decision list.
 

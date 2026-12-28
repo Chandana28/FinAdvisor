@@ -31,3 +31,5 @@ Emulator verification confirmed Android secure preferences contained `finadvisor
 CSV import is now being extended with a local `.csv` file picker, exact `date,description,amount` header validation, 100 KB and 1000-row limits, exact paise conversion, invalid-row reporting, and review-before-add UI. Duplicate detection and bank-format adapters remain separate future work.
 
 CSV import and the remaining Phase 2 MVP surface are complete at MVP scope: local file selection, exact parser limits, duplicate warnings, editable review classifications, confirmed selected-row import, search/filter, budgets, dashboard totals/net cash flow/category breakdown, app-lock toggle, and account/data deletion.
+
+Phase 3 is approved and in progress. Planned validation covers the security baseline and threat model, permissions/network/backup/release behavior, migration and secure-state failures, exact arithmetic, accessibility/usability/performance/low-storage tests, and a fictional local-only pilot on the API 35 emulator plus one agreed physical Android device.

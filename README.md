@@ -23,7 +23,7 @@ For CSV import, select [the fictional sample](prototype/sample-expenses.csv). Se
 | [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
 | [x] 1. Prototype and feasibility | Complete | Browser and Flutter UI foundations, APK build, emulator launch, and Android feasibility verified. |
 | [x] 2. MVP build | Complete | Secure profile, exact-money transactions, persisted state, CSV review/import, classification, budgets, dashboard, insights, and account deletion delivered. |
-| [ ] 3. Hardening and pilot | Not started | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
+| [~] 3. Hardening and pilot | In progress | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
 | [ ] 5. Expansion | Not started | Each PDF/OCR, format, platform, backup, or local-AI feature has a separate accepted gate. |
 
@@ -75,10 +75,12 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
 ### Phase 3: Hardening and pilot
 
-- [ ] Independent security assessment.
-- [ ] Permission, dependency, network, and backup verification.
-- [ ] Accessibility, performance, and low-storage testing.
-- [ ] Recovery-policy validation and representative-device pilot.
+- [~] Independent security baseline and threat-model review.
+- [ ] Permission, dependency, network, backup, and release-signing verification.
+- [ ] Migration, secure-state failure, malformed-data, and account-deletion tests.
+- [ ] Accessibility, usability, performance, and low-storage testing.
+- [ ] API 35 emulator plus agreed physical-device validation.
+- [ ] Fictional local-only representative pilot and release checklist.
 
 ### Phase 4: Controlled launch
 
