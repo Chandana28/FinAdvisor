@@ -24,7 +24,8 @@
 - **Review status:** The initial dashboard, local-profile workflow, sample import review, and sample CSV proof of concept have each been approved for the next slice. Phase 1 remains in progress; the Android storage and device-authentication feasibility checks are outstanding.
 - **Review cadence:** Pause after each delivered slice for user review before proceeding; update this progress section with what was built, verified, and remains outstanding.
 - **Halt checkpoint:** The owner requested a halt after this slice and publication to their personal GitHub account. No next-phase development is authorized by this checkpoint. The root README records completed work and explicit blockers; the full feasibility phase is not marked complete.
-- **Publication status:** Public destination `Chandana28/FinAdvisor` selected. GitHub device authorization did not produce an authenticated CLI session despite user confirmation; remote publication remains pending and is not marked complete.
+- **Publication status:** Published to the public repository [Chandana28/FinAdvisor](https://github.com/Chandana28/FinAdvisor), branch `main`, on 28 December 2026. Account identity and successful push were verified after the owner completed CLI authorization from their terminal. Flutter analysis and both widget tests, four CSV parser tests, and browser JavaScript syntax checks passed again at this checkpoint.
+- **Restart instructions:** Read [HANDOFF.md](HANDOFF.md) and the root README before resuming. They record tooling setup, verified behavior, known limitations, pending Android/security work, and the requirement to obtain review after each delivered slice. Feature development remains paused.
 
 ## 1. Product vision
 

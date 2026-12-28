@@ -7,3 +7,5 @@ The project was scaffolded with Flutter 3.50.4. The workspace-local SDK is in `.
 The app's Android manifests do not request the network permission and the main application manifest disables Android backup. The Flutter debug/profile templates' network permissions were removed; this can limit debugging and hot reload. These settings are not a security certification, and the final merged manifest and platform behavior must be verified before release.
 
 The existing browser prototype remains available in `..\prototype` for interactive review.
+
+At the 28 December 2026 publication checkpoint, dependency restoration succeeded, `flutter analyze --no-pub` reported no issues, and `flutter test --no-pub` passed both widget tests. No Android APK has been built or run on a device/emulator. See [the handoff](../HANDOFF.md) for the exact workspace-local environment and pending Android setup.

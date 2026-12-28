@@ -2,7 +2,11 @@
 
 Android-first, local-only personal finance advisor prototype.
 
-**Status: development paused at the owner's request after the current prototype/foundation slice.**
+**Status: checkpoint published; feature development paused at the owner's request.**
+
+Repository: [Chandana28/FinAdvisor](https://github.com/Chandana28/FinAdvisor) (public), branch `main`.
+
+**Starting a new session? Read [HANDOFF.md](HANDOFF.md) first.** It contains the restart checklist, environment setup, verification evidence, remaining work, and review requirements.
 
 Do not use real personal or financial data. The browser prototype and Flutter UI are demos, not secure financial applications. No license to reuse this project is specified.
 
@@ -48,7 +52,7 @@ The overall feasibility phase is **not complete**. The Flutter screens are a fou
 
 ## Publication checkpoint
 
-The requested destination is the public repository `Chandana28/FinAdvisor`. Publication is pending: the GitHub CLI device-authorization session did not complete successfully, and subsequent authentication checks still reported no logged-in account. No remote push has been verified. Local SDKs and caches are excluded from Git.
+Published to the public repository [Chandana28/FinAdvisor](https://github.com/Chandana28/FinAdvisor), branch `main`, on 28 December 2026. GitHub account authorization was verified as `Chandana28`, and the checkpoint push succeeded. Earlier device-authorization attempts did not complete; signing in from the owner's terminal resolved that blocker. Local SDKs, caches, credentials, signing keys, and build outputs are not included.
 
 ## Validation
 
@@ -59,7 +63,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-With Flutter and its dependencies working, run `flutter pub get`, `flutter analyze`, and `flutter test` from [mobile](mobile). See the [mobile guide](mobile/README.md). Local tools, caches, generated build outputs, machine-specific SDK paths, and signing keys must not be committed.
+Flutter dependency restoration succeeded. Analysis and both widget tests passed again at the publication checkpoint; the four Node.js tests and JavaScript syntax check also passed. For reproducible local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md). Local tools, caches, generated build outputs, machine-specific SDK paths, and signing keys must not be committed.
 
 ## Product documentation
 
