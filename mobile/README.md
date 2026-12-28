@@ -1,6 +1,6 @@
 # FinAdvisor Flutter demo
 
-This Android-first Flutter project currently contains only a fictional, in-memory UI demo. Do not enter real personal or financial data. Profile management, authentication, encryption, imports, and real financial calculations are not implemented.
+This Android-first Flutter project contains a fictional MVP demo for profile, manual transaction, secure-storage, and CSV import flows. Do not enter real personal or financial data. The encrypted financial database, app-lock policy, migration strategy, independent security assessment, real statement adapters, and production financial calculations are not implemented.
 
 The project was scaffolded with Flutter 3.50.4. The workspace-local SDK is in `..\.tools\flutter`. To run checks from this directory, configure the local Flutter SDK and package cache for your shell, then run `flutter pub get`, `flutter analyze`, and `flutter test`. Android builds also need an Android SDK, accepted SDK licenses, and a device or emulator. Flutter 3.50's generated template uses the standalone `material_ui` package; this app follows that pattern.
 
@@ -8,11 +8,11 @@ The app's Android manifests do not request the network permission and the main a
 
 The existing browser prototype remains available in `..\prototype` for interactive review.
 
-At the 28 December 2026 publication checkpoint, dependency restoration succeeded, `flutter analyze --no-pub` reported no issues, and `flutter test --no-pub` passed both widget tests. No Android APK has been built or run on a device/emulator. See [the handoff](../HANDOFF.md) for the exact workspace-local environment and pending Android setup.
+At the 28 December 2026 publication checkpoint, dependency restoration succeeded, `flutter analyze --no-pub` reported no issues, and the widget tests passed. A debug APK was later built and installed on a medium-phone API 35 emulator. See [the handoff](../HANDOFF.md) for the exact workspace-local environment and remaining MVP gates.
 
 On 28 December 2026 the Android feasibility phase progressed further: API 35/36 platforms, build tools 35/36, platform tools, and NDK 28.2.13676358 were installed locally under `..\.tools`. The debug APK built successfully at `build/app/outputs/flutter-apk/app-debug.apk`. APK inspection showed package `com.example.finadvisor`, min SDK 24, target/compile SDK 36, and only the app-local dynamic-receiver permission. This does not verify a device launch or the app's final security and storage behavior.
 
-The medium-phone API 35 emulator later booted successfully, installed the debug APK, launched `MainActivity`, and rendered the Home, Activity, Plan, and Profile demo screens. Process and activity checks showed a resumed app process with no crash-buffer entry. This is UI feasibility evidence only; persistent storage, authentication, backup exclusion, and deletion are still not implemented.
+The medium-phone API 35 emulator booted successfully, installed the debug APK, launched `MainActivity`, and rendered the Home, Activity, Plan, and Profile demo screens. Process and activity checks showed a resumed app process with no crash-buffer entry. Profile and transaction flows are now persistent demo foundations; backup exclusion, app-lock policy, and deletion security remain incomplete.
 
 Phase 2 now adds a local-profile foundation: profile contact data is intended for Android Keystore-backed secure storage through `flutter_secure_storage`, only reserved `example.com` addresses and fictional placeholder phones are accepted, and `local_auth` provides a device-authentication test plus deletion confirmation. The profile is still demo-only and no encrypted financial database exists yet.
 
@@ -20,7 +20,7 @@ The Phase 2 debug APK rebuilt successfully. Merged permission inspection reports
 
 Emulator verification confirmed the registration dialog, saving `alex@example.com` / `0000000000`, profile reload after force-stop and relaunch, edit/delete controls, and cancellation of delete confirmation. This is proof of the profile UI and secure-storage integration, not a completed authentication or deletion-security assessment.
 
-The Activity screen now also offers a fictional manual expense dialog. It stores entries only in memory for the current app process, separates category and priority, and converts decimal INR values into exact integer paise. Valid amounts range from 0.01 to 1000000.00 INR with at most two decimals.
+The Activity screen offers a fictional manual expense dialog. It persists entries through secure storage, separates category and priority, and converts decimal INR values into exact integer paise. Valid amounts range from 0.01 to 1000000.00 INR with at most two decimals.
 
 Emulator verification opened the dialog, validated the Description/Amount/Category/Priority fields, and displayed a saved `125.50` INR entry as exact paise-backed `₹125.50` in Activity.
 
