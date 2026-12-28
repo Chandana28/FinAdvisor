@@ -181,7 +181,7 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 1. Verify/complete the project-local Android command-line tools and SDK; obtain the owner's license acceptance. Identify a physical device or emulator and supported Android versions.
 2. [x] Project-local Android SDK, licenses, build tools, platform tools, and NDK completed.
 3. [x] Debug APK built successfully and inspected; package ID remains `com.example.finadvisor`, min SDK 24, target/compile SDK 36, and only the app-local dynamic-receiver permission was declared.
-4. [ ] Launch the APK on an agreed emulator or physical device and review the UI and accessibility.
+4. [x] A medium-phone API 35 emulator booted, installed the debug APK, launched `MainActivity`, and displayed the four demo screens with no crash recorded.
 5. Then agree the local storage, authentication, backup-exclusion, and deletion design before introducing real data or persistence.
 6. Port approved browser workflows in small slices; maintain exact financial arithmetic and show unresolved import/classification issues rather than silently accepting them.
 7. Ask for review after each slice and update README/Requirements with observed results. Do not call Phase 1 complete until its actual feasibility gates have passed.

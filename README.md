@@ -50,8 +50,10 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [x] Project-local Android SDK platform/build packages, NDK, and licenses completed.
 - [x] Debug APK built successfully on 28 December 2026.
 - [x] Built APK package, SDK levels, application ID, and permissions inspected.
-- [ ] Merged Android manifest/device launch reviewed on an emulator or physical device.
-- [ ] APK launched on an agreed emulator or physical device.
+- [x] Medium-phone API 35 emulator created and booted.
+- [x] Debug APK installed and launched successfully on `emulator-5554`.
+- [x] Home, Activity, Plan, and Profile demo screens reviewed on the emulator; no crash was recorded.
+- [ ] Final merged manifest, app backup behavior, and secure-storage feasibility reviewed as part of Phase 1.
 - [ ] Secure storage, app lock, backup exclusion, and deletion behavior demonstrated.
 
 ### Phase 2: MVP build
