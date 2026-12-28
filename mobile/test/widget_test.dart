@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:finadvisor/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,5 +70,31 @@ void main() {
     expect(restored.amountPaise, 12550);
     expect(restored.category, 'Groceries');
     expect(restored.priority, 'Need');
+  });
+
+  test('CSV parser accepts exact header and paise values', () {
+    final result = CsvImportParser.parse(
+      utf8.encode(
+        'date,description,amount\n'
+        '2026-11-25,Green Market,1250.00\n'
+        '2026-11-23,"Cafe, Example",125.50\n',
+      ),
+    );
+    expect(result.errors, isEmpty);
+    expect(result.rows, hasLength(2));
+    expect(result.rows[0].amountPaise, 125000);
+    expect(result.rows[1].description, 'Cafe, Example');
+  });
+
+  test('CSV parser rejects invalid rows and wrong header', () {
+    final invalidRow = CsvImportParser.parse(
+      utf8.encode('date,description,amount\n2026-02-30,Invalid,12.00\n'),
+    );
+    expect(invalidRow.errors, isNotEmpty);
+
+    final wrongHeader = CsvImportParser.parse(
+      utf8.encode('Date,Description,Amount\n'),
+    );
+    expect(wrongHeader.errors, isNotEmpty);
   });
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
@@ -256,6 +257,226 @@ class LocalTransactionRepository {
   }
 }
 
+class CsvImportRow {
+  CsvImportRow({
+    required this.date,
+    required this.description,
+    required this.amountPaise,
+    this.category = 'Other',
+    this.priority = 'Unclassified',
+    this.included = true,
+  });
+
+  final String date;
+  final String description;
+  final int amountPaise;
+  String category;
+  String priority;
+  bool included;
+}
+
+class CsvParseResult {
+  CsvParseResult({required this.rows, required this.errors});
+
+  final List<CsvImportRow> rows;
+  final List<String> errors;
+}
+
+class CsvImportParser {
+  static CsvParseResult parse(List<int> bytes) {
+    if (bytes.length > 100 * 1024) {
+      return CsvParseResult(rows: [], errors: ['File exceeds 100 KB']);
+    }
+
+    String text;
+    try {
+      text = utf8.decode(bytes, allowMalformed: false);
+    } on FormatException {
+      return CsvParseResult(rows: [], errors: ['File is not valid UTF-8']);
+    }
+    if (text.startsWith('\uFEFF')) text = text.substring(1);
+    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final records = _parseRecords(text);
+    if (records.isEmpty) {
+      return CsvParseResult(rows: [], errors: ['File is empty']);
+    }
+
+    final header = records.first.fields;
+    if (header.length != 3 ||
+        header[0] != 'date' ||
+        header[1] != 'description' ||
+        header[2] != 'amount') {
+      return CsvParseResult(
+        rows: [],
+        errors: ['Header must be exactly date,description,amount'],
+      );
+    }
+
+    final rows = <CsvImportRow>[];
+    final errors = <String>[];
+    for (var index = 1; index < records.length; index++) {
+      final record = records[index];
+      var valid = true;
+      if (record.fields.length != 3) {
+        errors.add('Row ${record.line}: expected 3 columns');
+        continue;
+      }
+      final date = record.fields[0].trim();
+      final description = record.fields[1].trim();
+      final amount = record.fields[2].trim();
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) || !_validDate(date)) {
+        errors.add('Row ${record.line}: invalid date');
+        valid = false;
+      }
+      if (description.isEmpty || description.length > 100) {
+        errors.add('Row ${record.line}: invalid description');
+        valid = false;
+      }
+      final paise = DemoTransaction.parseAmountPaise(amount);
+      if (paise == null) {
+        errors.add('Row ${record.line}: invalid amount');
+        valid = false;
+      }
+      if (valid && paise != null) {
+        rows.add(
+          CsvImportRow(
+            date: date,
+            description: description,
+            amountPaise: paise,
+          ),
+        );
+      }
+    }
+    if (rows.length > 1000) {
+      return CsvParseResult(
+        rows: [],
+        errors: ['File exceeds 1000 transactions'],
+      );
+    }
+    return CsvParseResult(rows: rows, errors: errors);
+  }
+
+  static bool _validDate(String date) {
+    final parsed = DateTime.tryParse('${date}T00:00:00');
+    return parsed != null &&
+        parsed.year.toString().padLeft(4, '0') == date.substring(0, 4) &&
+        parsed.month.toString().padLeft(2, '0') == date.substring(5, 7) &&
+        parsed.day.toString().padLeft(2, '0') == date.substring(8, 10);
+  }
+
+  static List<_CsvRecord> _parseRecords(String text) {
+    final records = <_CsvRecord>[];
+    final fields = <String>[];
+    var field = StringBuffer();
+    var quoted = false;
+    var line = 1;
+    var recordLine = 1;
+
+    for (var index = 0; index < text.length; index++) {
+      final character = text[index];
+      if (character == '"' && quoted) {
+        if (index + 1 < text.length && text[index + 1] == '"') {
+          field.write('"');
+          index++;
+        } else {
+          quoted = false;
+        }
+      } else if (character == '"' && !quoted && field.isEmpty) {
+        quoted = true;
+      } else if (character == ',' && !quoted) {
+        fields.add(field.toString());
+        field = StringBuffer();
+      } else if (character == '\n' && !quoted) {
+        fields.add(field.toString());
+        records.add(_CsvRecord(recordLine, List<String>.from(fields)));
+        fields.clear();
+        field = StringBuffer();
+        line++;
+        recordLine = line;
+      } else {
+        field.write(character);
+      }
+    }
+    if (quoted) return records;
+    if (field.isNotEmpty || fields.isNotEmpty) {
+      fields.add(field.toString());
+      records.add(_CsvRecord(recordLine, List<String>.from(fields)));
+    }
+    return records;
+  }
+}
+
+class _CsvRecord {
+  const _CsvRecord(this.line, this.fields);
+
+  final int line;
+  final List<String> fields;
+}
+
+class CsvReviewDialog extends StatefulWidget {
+  const CsvReviewDialog({super.key, required this.result});
+
+  final CsvParseResult result;
+
+  @override
+  State<CsvReviewDialog> createState() => _CsvReviewDialogState();
+}
+
+class _CsvReviewDialogState extends State<CsvReviewDialog> {
+  @override
+  Widget build(BuildContext context) {
+    final result = widget.result;
+    return AlertDialog(
+      title: const Text('Review CSV import'),
+      content: SizedBox(
+        width: 420,
+        child: result.errors.isNotEmpty
+            ? ListView(
+                shrinkWrap: true,
+                children: [
+                  const Text(
+                    'Correct or replace the file. Invalid rows were not imported.',
+                  ),
+                  const SizedBox(height: 8),
+                  ...result.errors.map((error) => Text(error)),
+                ],
+              )
+            : ListView(
+                shrinkWrap: true,
+                children: result.rows.map((row) {
+                  return CheckboxListTile(
+                    value: row.included,
+                    onChanged: (value) {
+                      setState(() => row.included = value ?? false);
+                    },
+                    title: Text(row.description),
+                    subtitle: Text(
+                      '${row.date} · ${row.category} · ${row.priority}',
+                    ),
+                  );
+                }).toList(),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        if (result.errors.isEmpty)
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(
+                context,
+                result.rows.where((row) => row.included).toList(),
+              );
+            },
+            child: const Text('Add selected'),
+          ),
+      ],
+    );
+  }
+}
+
 class ManualActivityPage extends StatefulWidget {
   const ManualActivityPage({super.key});
 
@@ -333,6 +554,38 @@ class _ManualActivityPageState extends State<ManualActivityPage> {
     await repository.writeAll(transactions);
   }
 
+  Future<void> _importCsv() async {
+    final picked = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['csv'],
+    );
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+
+    final result = CsvImportParser.parse(bytes);
+    if (!mounted) return;
+    final imported = await showDialog<List<CsvImportRow>>(
+      context: context,
+      builder: (context) => CsvReviewDialog(result: result),
+    );
+    if (imported == null || imported.isEmpty) return;
+
+    setState(() {
+      transactions.insertAll(
+        0,
+        imported.map(
+          (row) => DemoTransaction(
+            description: row.description,
+            amountPaise: row.amountPaise,
+            category: row.category,
+            priority: row.priority,
+          ),
+        ),
+      );
+    });
+    await repository.writeAll(transactions);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -346,6 +599,12 @@ class _ManualActivityPageState extends State<ManualActivityPage> {
           const SizedBox(height: 8),
           const Text(
             'Fictional manual entries. Amounts use exact minor units.',
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _importCsv,
+            icon: const Icon(Icons.upload_file_outlined),
+            label: const Text('Import local CSV'),
           ),
           const SizedBox(height: 16),
           const TransactionCard(),

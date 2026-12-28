@@ -186,6 +186,7 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 6. [~] Complete app-lock policy, encrypted financial persistence, migration, CSV review, and account-deletion verification.
 7. [x] In-memory manual expense entry now uses exact paise, category/priority separation, and bounded validation.
 8. [~] Manual expense entries now persist through secure storage and support edit plus confirmed deletion; database migration and reconciliation remain pending.
+9. [~] CSV import foundation is in progress with local file selection, exact paise parsing, limits, invalid-row reporting, and review-before-add UI.
 7. Port approved browser workflows in small slices; maintain exact financial arithmetic and show unresolved import/classification issues rather than silently accepting them.
 8. Ask for review after each slice and update README/Requirements with observed results. Do not call Phase 2 complete until MVP acceptance gates pass.
 

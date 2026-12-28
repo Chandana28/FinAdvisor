@@ -27,3 +27,5 @@ Emulator verification opened the dialog, validated the Description/Amount/Catego
 The same Activity foundation now persists the transaction list through `flutter_secure_storage`, reloads it after process restart, supports tap-to-edit, and requires delete confirmation before removal. This remains fictional demo data and is not a migration-complete financial database.
 
 Emulator verification confirmed Android secure preferences contained `finadvisor_demo_transactions`; after force-stop and relaunch, Activity reloaded a persisted `₹125.50` entry with category/priority classification.
+
+CSV import is now being extended with a local `.csv` file picker, exact `date,description,amount` header validation, 100 KB and 1000-row limits, exact paise conversion, invalid-row reporting, and review-before-add UI. Duplicate detection and bank-format adapters remain separate future work.
