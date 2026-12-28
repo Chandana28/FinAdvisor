@@ -32,7 +32,7 @@ For CSV import, select [the fictional sample](prototype/sample-expenses.csv). Se
 - [x] Flutter Android project scaffolded with overview, activity, plan, and profile demo screens.
 - [x] Widget tests written for the overview warning and screen navigation.
 - [x] Source Android manifests omit the network permission and disable application backup.
-- [ ] Flutter dependency restoration, clean analysis, and passing widget tests. **Blocked:** Windows reports access-denied errors while Pub renames extracted dependency directories, including with a fresh project-local cache. The first analyzer run identified deprecated Material imports and an unused test import; source was updated to follow Flutter 3.50's generated `material_ui` dependency pattern, but restoration has not succeeded since that change.
+- [x] Flutter dependency restoration, clean analysis, and both widget tests passed on 28 December 2026 after retrying installation. The earlier Windows package-cache file-access errors no longer blocked this check. The app follows Flutter 3.50's generated `material_ui` dependency pattern.
 - [ ] Android SDK installation and license acceptance. Command-line tools were downloaded, but extraction/move had file-access errors; platform/build packages and licenses remain pending.
 - [ ] Android APK build, emulator/device launch, and merged-manifest verification.
 
