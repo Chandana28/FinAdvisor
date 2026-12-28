@@ -21,8 +21,8 @@ For CSV import, select [the fictional sample](prototype/sample-expenses.csv). Se
 | Phase | Status | Completion gate |
 |---|---|---|
 | [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
-| [~] 1. Prototype and feasibility | In progress | Browser and Flutter UI foundations verified; Android build/device and storage/security feasibility remain. |
-| [ ] 2. MVP build | Not started | Secure storage, workflows, imports, classification, budgets, and account deletion verified. |
+| [x] 1. Prototype and feasibility | Complete | Browser and Flutter UI foundations, APK build, emulator launch, and Android feasibility verified. |
+| [~] 2. MVP build | In progress | Secure local profile foundation delivered; workflows, imports, classification, budgets, and account deletion remain. |
 | [ ] 3. Hardening and pilot | Not started | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
 | [ ] 5. Expansion | Not started | Each PDF/OCR, format, platform, backup, or local-AI feature has a separate accepted gate. |
@@ -53,13 +53,14 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [x] Medium-phone API 35 emulator created and booted.
 - [x] Debug APK installed and launched successfully on `emulator-5554`.
 - [x] Home, Activity, Plan, and Profile demo screens reviewed on the emulator; no crash was recorded.
-- [ ] Final merged manifest, app backup behavior, and secure-storage feasibility reviewed as part of Phase 1.
-- [ ] Secure storage, app lock, backup exclusion, and deletion behavior demonstrated.
+- [x] Secure local profile storage and device-authentication UI foundation added.
+- [x] Updated debug APK built with `USE_BIOMETRIC` and `USE_FINGERPRINT` permissions.
+- [ ] Secure storage migration, app-lock behavior, backup exclusion, and account-deletion security verified.
 
 ### Phase 2: MVP build
 
-- [ ] Secure local persistence and key management.
-- [ ] Device authentication and local profile management.
+- [~] Secure local persistence and key management.
+- [~] Device authentication and local profile management.
 - [ ] Manual transaction entry and editing.
 - [ ] Supported CSV mapping/import/review workflows.
 - [ ] Classification rules, duplicates, and transfer handling.

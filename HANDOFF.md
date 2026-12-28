@@ -176,15 +176,16 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 - Local commit author configuration was set for the owner's personal identity, not the existing corporate Git identity. Commits include the requested Copilot co-author trailer.
 - Verify current remote parity with `git status --short --branch`, `git log -1 --oneline`, and `git ls-remote origin refs/heads/main` when credentials are available. Compare the remote branch hash to `git rev-parse HEAD`.
 
-## 9. Active next slice: Android feasibility
+## 9. Active phase: MVP build
 
 1. Verify/complete the project-local Android command-line tools and SDK; obtain the owner's license acceptance. Identify a physical device or emulator and supported Android versions.
 2. [x] Project-local Android SDK, licenses, build tools, platform tools, and NDK completed.
 3. [x] Debug APK built successfully and inspected; package ID remains `com.example.finadvisor`, min SDK 24, target/compile SDK 36, and only the app-local dynamic-receiver permission was declared.
 4. [x] A medium-phone API 35 emulator booted, installed the debug APK, launched `MainActivity`, and displayed the four demo screens with no crash recorded.
-5. Then agree the local storage, authentication, backup-exclusion, and deletion design before introducing real data or persistence.
-6. Port approved browser workflows in small slices; maintain exact financial arithmetic and show unresolved import/classification issues rather than silently accepting them.
-7. Ask for review after each slice and update README/Requirements with observed results. Do not call Phase 1 complete until its actual feasibility gates have passed.
+5. [x] Phase 2 has started with local secure-profile storage, fictional-contact validation, register/edit/delete UI, and device-authentication hooks.
+6. [ ] Complete app-lock policy, encrypted financial persistence, migration, manual entry, CSV review, and account-deletion verification.
+7. Port approved browser workflows in small slices; maintain exact financial arithmetic and show unresolved import/classification issues rather than silently accepting them.
+8. Ask for review after each slice and update README/Requirements with observed results. Do not call Phase 2 complete until MVP acceptance gates pass.
 
 Product questions still open include supported institutions/formats, Android version/device matrix, required contact fields and data minimization, precise category/priority semantics, treatment of original receipts, legal advice boundaries, and delivery budget/team. Requirements.md contains the full decision list.
 

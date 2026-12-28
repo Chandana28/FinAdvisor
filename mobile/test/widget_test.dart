@@ -23,10 +23,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Your spending plan'), findsOneWidget);
     await tester.tap(find.text('Profile'));
-    await tester.pumpAndSettle();
-    expect(find.text('Demo profile'), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Your profile'), findsOneWidget);
+    expect(find.text('Register local profile'), findsOneWidget);
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     expect(find.text('Good morning, Alex'), findsOneWidget);
+  });
+
+  test('accepts only reserved fictional profile contacts', () {
+    expect(DemoProfile.validateEmail('alex@example.com'), isNull);
+    expect(DemoProfile.validateEmail('alex@gmail.com'), isNotNull);
+    expect(DemoProfile.validatePhone('0000000000'), isNull);
+    expect(DemoProfile.validatePhone('1111111111'), isNull);
+    expect(DemoProfile.validatePhone('9876543210'), isNotNull);
+  });
+
+  test('profile JSON round trips local contact data', () {
+    const profile = DemoProfile(
+      email: 'alex@example.com',
+      phone: '0000000000',
+    );
+    final restored = DemoProfile.fromJson(profile.toJson());
+    expect(restored.email, profile.email);
+    expect(restored.phone, profile.phone);
   });
 }
