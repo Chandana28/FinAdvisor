@@ -58,6 +58,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [x] Emulator verified profile register/save, process-restart persistence, and delete-cancel safety.
 - [x] Emulator verified the manual expense dialog and exact paise display for a `125.50` entry.
 - [~] Manual entries now persist in secure storage in app-owned JSON and support tap-to-edit and long-press delete confirmation.
+- [x] Emulator verified process-restart reload of an exact-paise transaction persisted through Android secure storage.
 - [ ] Secure storage migration, app-lock behavior, backup exclusion, and account-deletion security verified.
 
 ### Phase 2: MVP build

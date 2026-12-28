@@ -25,3 +25,5 @@ The Activity screen now also offers a fictional manual expense dialog. It stores
 Emulator verification opened the dialog, validated the Description/Amount/Category/Priority fields, and displayed a saved `125.50` INR entry as exact paise-backed `₹125.50` in Activity.
 
 The same Activity foundation now persists the transaction list through `flutter_secure_storage`, reloads it after process restart, supports tap-to-edit, and requires delete confirmation before removal. This remains fictional demo data and is not a migration-complete financial database.
+
+Emulator verification confirmed Android secure preferences contained `finadvisor_demo_transactions`; after force-stop and relaunch, Activity reloaded a persisted `₹125.50` entry with category/priority classification.
