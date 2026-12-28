@@ -45,24 +45,33 @@ class LocalTransactionRepository {
   final FlutterSecureStorage storage;
 
   Future<void> ensureSchema() async {
-    final version = await storage.read(key: migrationKey);
-    if (version == null) {
-      await storage.write(key: migrationKey, value: '1');
+    try {
+      final version = await storage.read(key: migrationKey);
+      if (version == null) {
+        await storage.write(key: migrationKey, value: '1');
+      }
+    } catch (_) {
+      // The marker is recoverable and must not prevent data access.
     }
   }
 
   Future<List<DemoTransaction>> readAll() async {
     await ensureSchema();
-    final stored = await storage.read(key: transactionsKey);
-    if (stored == null) return [];
-    final decoded = jsonDecode(stored);
-    if (decoded is! List) return [];
-    return decoded
-        .whereType<Map>()
-        .map(
-          (value) => DemoTransaction.fromJson(Map<String, dynamic>.from(value)),
-        )
-        .toList();
+    try {
+      final stored = await storage.read(key: transactionsKey);
+      if (stored == null) return [];
+      final decoded = jsonDecode(stored);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map(
+            (value) =>
+                DemoTransaction.fromJson(Map<String, dynamic>.from(value)),
+          )
+          .toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   Future<void> writeAll(List<DemoTransaction> transactions) async {
@@ -76,13 +85,17 @@ class LocalTransactionRepository {
   }
 
   Future<Map<String, int>> readBudgets() async {
-    final stored = await storage.read(key: budgetsKey);
-    if (stored == null) return {};
-    final decoded = jsonDecode(stored);
-    if (decoded is! Map) return {};
-    return decoded.map(
-      (key, value) => MapEntry(key.toString(), (value as num).toInt()),
-    );
+    try {
+      final stored = await storage.read(key: budgetsKey);
+      if (stored == null) return {};
+      final decoded = jsonDecode(stored);
+      if (decoded is! Map) return {};
+      return decoded.map(
+        (key, value) => MapEntry(key.toString(), (value as num).toInt()),
+      );
+    } catch (_) {
+      return {};
+    }
   }
 
   Future<void> writeBudgets(Map<String, int> budgets) async {

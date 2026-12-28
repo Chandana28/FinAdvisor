@@ -33,7 +33,8 @@ class FinAdvisorApp extends StatefulWidget {
   State<FinAdvisorApp> createState() => _FinAdvisorAppState();
 }
 
-class _FinAdvisorAppState extends State<FinAdvisorApp> {
+class _FinAdvisorAppState extends State<FinAdvisorApp>
+    with WidgetsBindingObserver {
   final controller = MvpController();
   final profileRepository = LocalProfileRepository();
   final auth = LocalAuthentication();
@@ -43,7 +44,24 @@ class _FinAdvisorAppState extends State<FinAdvisorApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _start();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.checkAppLock) {
+      profileRepository.isLockEnabled().then((enabled) {
+        if (!mounted || !enabled) return;
+        setState(() => _locked = true);
+      });
+    }
   }
 
   Future<void> _start() async {

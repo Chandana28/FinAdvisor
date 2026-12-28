@@ -97,6 +97,11 @@ void main() {
       utf8.encode('Date,Description,Amount\n'),
     );
     expect(wrongHeader.errors, isNotEmpty);
+
+    final unterminated = CsvImportParser.parse(
+      utf8.encode('date,description,amount\n2026-11-25,"Green Market,125.50\n'),
+    );
+    expect(unterminated.errors, contains('Unterminated quoted CSV field'));
   });
 
   test('classification is deterministic and separate by concept', () {
@@ -151,12 +156,48 @@ void main() {
     expect(controller.expenseForCategory('Groceries'), 12550);
     expect(controller.budgets['Groceries'], 10000);
   });
+
+  test('old transaction JSON migrates missing Phase 2 fields', () async {
+    _TestSecureStorage.setValue(
+      LocalTransactionRepository.transactionsKey,
+      '[{"description":"Legacy Market","amountPaise":12550}]',
+    );
+    final repository = LocalTransactionRepository(
+      storage: const _TestSecureStorage(),
+    );
+    final transactions = await repository.readAll();
+    expect(transactions, hasLength(1));
+    expect(transactions.single.id, 'Legacy Market');
+    expect(transactions.single.category, 'Other');
+    expect(transactions.single.priority, 'Unclassified');
+    expect(transactions.single.source, 'Manual');
+  });
+
+  test('malformed secure JSON fails safely', () async {
+    _TestSecureStorage.setValue(
+      LocalTransactionRepository.transactionsKey,
+      '{not-json',
+    );
+    _TestSecureStorage.setValue(
+      LocalTransactionRepository.budgetsKey,
+      '{not-json',
+    );
+    final repository = LocalTransactionRepository(
+      storage: const _TestSecureStorage(),
+    );
+    expect(await repository.readAll(), isEmpty);
+    expect(await repository.readBudgets(), isEmpty);
+  });
 }
 
 class _TestSecureStorage implements FlutterSecureStorage {
   const _TestSecureStorage();
 
   static final Map<String, String> _values = {};
+
+  static void setValue(String key, String value) {
+    _values[key] = value;
+  }
 
   @override
   Future<void> write({

@@ -75,7 +75,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
 ### Phase 3: Hardening and pilot
 
-- [~] Independent security baseline and threat-model review.
+- [~] Independent security baseline and threat-model review: manifest/permission, backup-exclusion, secure-state, app-lock, and deletion paths reviewed.
 - [ ] Permission, dependency, network, backup, and release-signing verification.
 - [ ] Migration, secure-state failure, malformed-data, and account-deletion tests.
 - [ ] Accessibility, usability, performance, and low-storage testing.

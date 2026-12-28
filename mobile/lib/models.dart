@@ -160,6 +160,12 @@ class CsvImportParser {
     if (text.startsWith('\uFEFF')) text = text.substring(1);
     text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final records = _parseRecords(text);
+    if (records == null) {
+      return CsvParseResult(
+        rows: [],
+        errors: ['Unterminated quoted CSV field'],
+      );
+    }
     if (records.isEmpty) {
       return CsvParseResult(rows: [], errors: ['File is empty']);
     }
@@ -227,7 +233,7 @@ class CsvImportParser {
         parsed.day.toString().padLeft(2, '0') == date.substring(8, 10);
   }
 
-  static List<_CsvRecord> _parseRecords(String text) {
+  static List<_CsvRecord>? _parseRecords(String text) {
     final records = <_CsvRecord>[];
     final fields = <String>[];
     var field = StringBuffer();
@@ -259,7 +265,7 @@ class CsvImportParser {
         field.write(character);
       }
     }
-    if (quoted) return records;
+    if (quoted) return null;
     if (field.isNotEmpty || fields.isNotEmpty) {
       fields.add(field.toString());
       records.add(_CsvRecord(recordLine, List<String>.from(fields)));
