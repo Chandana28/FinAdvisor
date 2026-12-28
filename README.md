@@ -77,7 +77,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
 - [~] Independent security baseline and threat-model review: manifest/permission, backup-exclusion, secure-state, app-lock, and deletion paths reviewed.
 - [ ] Permission, dependency, network, backup, and release-signing verification.
-- [ ] Migration, secure-state failure, malformed-data, and account-deletion tests.
+- [x] Migration, secure-state failure, malformed-data, lifecycle relock, and CSV malformed-field tests.
 - [ ] Accessibility, usability, performance, and low-storage testing.
 - [ ] API 35 emulator plus agreed physical-device validation.
 - [ ] Fictional local-only representative pilot and release checklist.

@@ -35,3 +35,5 @@ CSV import and the remaining Phase 2 MVP surface are complete at MVP scope: loca
 Phase 3 is approved and in progress. Planned validation covers the security baseline and threat model, permissions/network/backup/release behavior, migration and secure-state failures, exact arithmetic, accessibility/usability/performance/low-storage tests, and a fictional local-only pilot on the API 35 emulator plus one agreed physical Android device.
 
 The first Phase 3 hardening pass upgraded the resolved vector_math dependency, added unterminated-CSV rejection, background app-lock relocking, migration fallback for legacy transaction JSON, malformed transaction/budget fail-safe reads, and 13 passing tests. Direct dependencies are all at current resolvable versions.
+
+The hardening APK was installed on the API 35 medium-phone emulator. Overview totals, Activity import/add controls, Plan budgets, Profile app-lock/delete controls, and persisted transaction data were visible; no crash-buffer entry was recorded.

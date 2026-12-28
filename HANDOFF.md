@@ -189,6 +189,7 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 9. [x] Phase 2 is complete: analysis passes, 12 tests pass, APK builds, and emulator navigation has been verified without crash-buffer output.
 10. Phase 3 begins with independent security review, permission/network verification, accessibility, performance, low-storage, migration, recovery, and pilot gates.
 11. [~] Phase 3 hardening scope approved: API 35 emulator plus one agreed physical Android device, fictional local-only pilot data, security baseline, migration/failure testing, accessibility, performance, and release verification.
+12. [~] Phase 3 baseline passed: direct dependencies current, 13 tests pass, malformed CSV/JSON handling hardened, lifecycle relock added, APK built, and API 35 emulator navigation verified with no crash-buffer entry.
 
 Product questions still open include supported institutions/formats, Android version/device matrix, required contact fields and data minimization, precise category/priority semantics, treatment of original receipts, legal advice boundaries, and delivery budget/team. Requirements.md contains the full decision list.
 
