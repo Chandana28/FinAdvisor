@@ -1,13 +1,20 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:finadvisor/main.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   setUp(() {
     _TestSecureStorage._values.clear();
     _TestSecureStorage.failingReadKey = null;
+    _TestSecureStorage.failingWriteKey = null;
+    _TestSecureStorage.failAfterWrite = false;
+    _TestSecureStorage.blockedWriteKey = null;
+    _TestSecureStorage.writeGate = null;
+    _TestSecureStorage.failingDeleteKey = null;
   });
 
   FinAdvisorApp testApp() {
@@ -121,6 +128,44 @@ void main() {
     expect(unterminated.errors, contains('Unterminated quoted CSV field'));
   });
 
+  test(
+    'CSV parser rejects malformed quotes and reports physical line numbers',
+    () {
+      for (final description in ['ab"cd', '"quoted"suffix']) {
+        final result = CsvImportParser.parse(
+          utf8.encode(
+            'date,description,amount\n2026-11-25,$description,1.00\n',
+          ),
+        );
+        expect(result.errors, contains('Malformed quoted CSV field'));
+      }
+      final result = CsvImportParser.parse(
+        utf8.encode(
+          'date,description,amount\n'
+          '2026-11-25,"First\nSecond",1.00\n'
+          'bad,Invalid,1.00\n',
+        ),
+      );
+      expect(result.errors, contains('Row 4: invalid date'));
+    },
+  );
+
+  test('CSV stream stops reading once the size limit is exceeded', () async {
+    var chunksRead = 0;
+    Stream<List<int>> chunks() async* {
+      chunksRead++;
+      yield List<int>.filled(CsvImportParser.maxBytes, 65);
+      chunksRead++;
+      yield [65];
+      chunksRead++;
+      yield [65];
+    }
+
+    final result = await CsvImportParser.parseStream(chunks());
+    expect(result.errors, contains('File exceeds 100 KB'));
+    expect(chunksRead, 2);
+  });
+
   test('classification is deterministic and separate by concept', () {
     expect(MvpController.classifyCategory('Green Market'), 'Groceries');
     expect(MvpController.classifyCategory('Cafe, Example'), 'Dining');
@@ -154,6 +199,41 @@ void main() {
     expect(controller.isDuplicate(row), isTrue);
   });
 
+  test(
+    'import review choices and repeated rows persist with distinct IDs',
+    () async {
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(
+          storage: const _TestSecureStorage(),
+        ),
+      );
+      await controller.load();
+      final first = CsvImportRow(
+        date: '2026-11-25',
+        description: 'Green Market',
+        amountPaise: 100,
+      );
+      final duplicate = CsvImportRow(
+        date: '2026-11-25',
+        description: 'green market',
+        amountPaise: 100,
+      );
+      controller.prepareImport([first, duplicate]);
+      expect(first.duplicate, isFalse);
+      expect(duplicate.duplicate, isTrue);
+      expect(duplicate.included, isFalse);
+      first.category = 'Dining';
+      first.priority = 'Want';
+      duplicate.included = true;
+      await controller.importRows([first, duplicate]);
+      await controller.load();
+      expect(controller.items, hasLength(2));
+      expect(controller.items.first.category, 'Dining');
+      expect(controller.items.first.priority, 'Want');
+      expect(controller.items.map((item) => item.id).toSet(), hasLength(2));
+    },
+  );
+
   test('budget spending is calculated by exact category paise', () async {
     final controller = MvpController(
       transactions: LocalTransactionRepository(
@@ -172,9 +252,52 @@ void main() {
       ),
     );
     await controller.setBudget('Groceries', 10000);
-    expect(controller.expenseForCategory('Groceries'), 12550);
+    expect(
+      controller.expenseForCategory('Groceries', month: DateTime(2026, 11)),
+      12550,
+    );
     expect(controller.budgets['Groceries'], 10000);
   });
+
+  test(
+    'monthly totals exclude other months, transfers, refunds and invalid dates',
+    () async {
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(
+          storage: const _TestSecureStorage(),
+        ),
+      );
+      await controller.load();
+      DemoTransaction record(String id, String date, String type, int amount) =>
+          DemoTransaction(
+            id: id,
+            date: date,
+            type: type,
+            description: id,
+            amountPaise: amount,
+            category: 'Groceries',
+            priority: 'Need',
+          );
+      for (final item in [
+        record('expense', '2026-02-28', 'Expense', 12550),
+        record('income', '2026-02-03', 'Income', 20000),
+        record('transfer', '2026-02-04', 'Transfer', 7000),
+        record('refund', '2026-02-05', 'Refund', 1000),
+        record('other-month', '2026-01-31', 'Expense', 3000),
+        record('invalid', '2026-02-30', 'Expense', 4000),
+        record('undated', '', 'Expense', 5000),
+      ]) {
+        await controller.add(item);
+      }
+      final month = DateTime(2026, 2);
+      expect(controller.totalForType('Expense', month: month), 12550);
+      expect(controller.totalForType('Income', month: month), 20000);
+      expect(controller.expenseForCategory('Groceries', month: month), 12550);
+      expect(controller.expenseForPriority('Need', month: month), 12550);
+      expect(DemoTransaction.isValidDate('2024-02-29'), isTrue);
+      expect(DemoTransaction.isValidDate('2026-02-29'), isFalse);
+    },
+  );
 
   test('old transaction JSON migrates missing Phase 2 fields', () async {
     _TestSecureStorage.setValue(
@@ -319,6 +442,363 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Register locally'), findsOneWidget);
   });
+
+  test('failed writes block further changes until data is reloaded', () async {
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(
+        storage: const _TestSecureStorage(),
+      ),
+    );
+    await controller.load();
+    const first = DemoTransaction(
+      id: 'first',
+      description: 'First',
+      amountPaise: 100,
+      category: 'Other',
+      priority: 'Need',
+    );
+    await controller.add(first);
+    final original =
+        _TestSecureStorage._values[LocalTransactionRepository.transactionsKey];
+    _TestSecureStorage.failingWriteKey =
+        LocalTransactionRepository.transactionsKey;
+    await expectLater(controller.remove('first'), throwsStateError);
+    expect(controller.items, [first]);
+    expect(controller.writeFailed, isTrue);
+    expect(controller.loaded, isFalse);
+    expect(
+      _TestSecureStorage._values[LocalTransactionRepository.transactionsKey],
+      original,
+    );
+    await expectLater(controller.setBudget('Other', 100), throwsStateError);
+    _TestSecureStorage.failingWriteKey = null;
+    await controller.load();
+    expect(controller.items.single.id, 'first');
+    expect(controller.writeFailed, isFalse);
+  });
+
+  test('ambiguous write failures reload what was actually persisted', () async {
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(
+        storage: const _TestSecureStorage(),
+      ),
+    );
+    await controller.load();
+    _TestSecureStorage.failingWriteKey = LocalTransactionRepository.budgetsKey;
+    _TestSecureStorage.failAfterWrite = true;
+    await expectLater(controller.setBudget('Other', 12550), throwsStateError);
+    expect(controller.budgets, isEmpty);
+    expect(controller.loaded, isFalse);
+    _TestSecureStorage.failingWriteKey = null;
+    await controller.load();
+    expect(controller.budgets['Other'], 12550);
+  });
+
+  test(
+    'overlapping changes are persisted in order without losing updates',
+    () async {
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(
+          storage: const _TestSecureStorage(),
+        ),
+      );
+      await controller.load();
+      _TestSecureStorage.blockedWriteKey =
+          LocalTransactionRepository.transactionsKey;
+      final gate = Completer<void>();
+      _TestSecureStorage.writeGate = gate;
+      const first = DemoTransaction(
+        id: 'first',
+        description: 'First',
+        amountPaise: 100,
+        category: 'Other',
+        priority: 'Need',
+      );
+      const second = DemoTransaction(
+        id: 'second',
+        description: 'Second',
+        amountPaise: 200,
+        category: 'Other',
+        priority: 'Need',
+      );
+      final one = controller.add(first);
+      final two = controller.add(second);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.items, isEmpty);
+      gate.complete();
+      await Future.wait([one, two]);
+      await controller.load();
+      expect(controller.items.map((item) => item.id), ['second', 'first']);
+    },
+  );
+
+  testWidgets('failed transaction save shows reload screen', (tester) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activity'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add expense'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Description'),
+      'Example',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Amount (INR)'),
+      '1.00',
+    );
+    _TestSecureStorage.failingWriteKey =
+        LocalTransactionRepository.transactionsKey;
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('The change could not be confirmed'),
+      findsOneWidget,
+    );
+    expect(find.text('Activity'), findsNothing);
+    _TestSecureStorage.failingWriteKey = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Activity'), findsOneWidget);
+  });
+
+  test('interrupted deletion can resume from each storage failure', () async {
+    for (final failingKey in [
+      LocalTransactionRepository.transactionsKey,
+      LocalTransactionRepository.budgetsKey,
+      LocalTransactionRepository.migrationKey,
+      LocalProfileRepository.profileKey,
+      LocalProfileRepository.lockKey,
+      LocalProfileRepository.deletionKey,
+    ]) {
+      _TestSecureStorage._values.clear();
+      _TestSecureStorage.failingDeleteKey = null;
+      _TestSecureStorage.failingWriteKey = null;
+      const storage = _TestSecureStorage();
+      final profile = LocalProfileRepository(storage: storage);
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(storage: storage),
+      );
+      await controller.load();
+      await profile.write(
+        const DemoProfile(email: 'alex@example.com', phone: '0000000000'),
+      );
+      await profile.setLockEnabled(true);
+      await controller.add(
+        const DemoTransaction(
+          id: 'one',
+          description: 'Example',
+          amountPaise: 100,
+          category: 'Other',
+          priority: 'Need',
+        ),
+      );
+      await controller.setBudget('Other', 200);
+      if (failingKey == LocalProfileRepository.lockKey) {
+        _TestSecureStorage.failingWriteKey = failingKey;
+      } else {
+        _TestSecureStorage.failingDeleteKey = failingKey;
+      }
+      await expectLater(controller.deleteAllData(profile), throwsStateError);
+      expect(await profile.deletionPending(), isTrue, reason: failingKey);
+      expect(controller.loaded, isFalse, reason: failingKey);
+      _TestSecureStorage.failingDeleteKey = null;
+      _TestSecureStorage.failingWriteKey = null;
+      final restarted = MvpController(
+        transactions: LocalTransactionRepository(storage: storage),
+      );
+      await restarted.resumeDeletion(profile);
+      expect(await profile.deletionPending(), isFalse, reason: failingKey);
+      expect(await profile.read(), isNull, reason: failingKey);
+      expect(await profile.isLockEnabled(), isFalse, reason: failingKey);
+      await restarted.load();
+      expect(restarted.items, isEmpty, reason: failingKey);
+      expect(restarted.budgets, isEmpty, reason: failingKey);
+    }
+  });
+
+  testWidgets('pending deletion blocks data access and can be resumed', (
+    tester,
+  ) async {
+    _TestSecureStorage.setValue(LocalProfileRepository.deletionKey, 'true');
+    _TestSecureStorage.setValue(
+      LocalTransactionRepository.transactionsKey,
+      '[{"description":"Legacy","amountPaise":100}]',
+    );
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('An earlier deletion was interrupted'),
+      findsOneWidget,
+    );
+    expect(find.text('Activity'), findsNothing);
+    await tester.tap(find.text('Resume deletion'));
+    await tester.pumpAndSettle();
+    expect(find.text('Activity'), findsOneWidget);
+    expect(
+      _TestSecureStorage._values[LocalTransactionRepository.transactionsKey],
+      isNull,
+    );
+    expect(
+      _TestSecureStorage._values[LocalProfileRepository.deletionKey],
+      isNull,
+    );
+  });
+
+  testWidgets('lock covers inactive app and ignores authentication overlays', (
+    tester,
+  ) async {
+    _TestSecureStorage.setValue(LocalProfileRepository.lockKey, 'true');
+    final firstAuth = Completer<bool>();
+    final secondAuth = Completer<bool>();
+    var attempts = 0;
+    const storage = _TestSecureStorage();
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        checkAppLock: true,
+        controller: MvpController(
+          transactions: LocalTransactionRepository(storage: storage),
+        ),
+        profileRepository: LocalProfileRepository(storage: storage),
+        authenticate: () => (++attempts == 1 ? firstAuth : secondAuth).future,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('FinAdvisor is locked'), findsOneWidget);
+    await tester.tap(find.text('Unlock with device access'));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    firstAuth.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('Activity'), findsOneWidget);
+    await tester.tap(find.text('Activity'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add expense'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add fictional transaction'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('FinAdvisor is locked'), findsOneWidget);
+    expect(find.text('Add fictional transaction'), findsNothing);
+    await tester.tap(find.text('Unlock with device access'));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    secondAuth.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('FinAdvisor is locked'), findsOneWidget);
+  });
+
+  testWidgets('profile write failure blocks app until reload', (tester) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Register locally'));
+    await tester.pumpAndSettle();
+    _TestSecureStorage.failingWriteKey = LocalProfileRepository.profileKey;
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('The change could not be confirmed'),
+      findsOneWidget,
+    );
+    _TestSecureStorage.failingWriteKey = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Activity'), findsOneWidget);
+  });
+
+  testWidgets(
+    'disabling lock requires authentication and updates lifecycle state',
+    (tester) async {
+      _TestSecureStorage.setValue(LocalProfileRepository.lockKey, 'true');
+      final confirm = Completer<bool>();
+      var attempts = 0;
+      const storage = _TestSecureStorage();
+      await tester.pumpWidget(
+        FinAdvisorApp(
+          checkAppLock: true,
+          controller: MvpController(
+            transactions: LocalTransactionRepository(storage: storage),
+          ),
+          profileRepository: LocalProfileRepository(storage: storage),
+          authenticate: () =>
+              ++attempts == 1 ? Future.value(true) : confirm.future,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unlock with device access'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Device app lock'));
+      await tester.pump();
+      expect(
+        await LocalProfileRepository(storage: storage).isLockEnabled(),
+        isTrue,
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(find.text('FinAdvisor is locked'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      confirm.complete(true);
+      await tester.pumpAndSettle();
+      expect(
+        await LocalProfileRepository(storage: storage).isLockEnabled(),
+        isFalse,
+      );
+      expect(find.text('Your profile'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(find.text('FinAdvisor is locked'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    },
+  );
+
+  testWidgets('confirmed authenticated deletion clears local data', (
+    tester,
+  ) async {
+    const storage = _TestSecureStorage();
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    final profile = LocalProfileRepository(storage: storage);
+    await profile.write(
+      const DemoProfile(email: 'alex@example.com', phone: '0000000000'),
+    );
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        controller: controller,
+        profileRepository: profile,
+        authenticate: () async => true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await controller.add(
+      const DemoTransaction(
+        id: 'one',
+        description: 'Example',
+        amountPaise: 100,
+        category: 'Other',
+        priority: 'Need',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Delete all local data'));
+    await tester.tap(find.text('Delete all local data'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete all'));
+    await tester.pumpAndSettle();
+    expect(await profile.read(), isNull);
+    expect(await profile.deletionPending(), isFalse);
+    expect(controller.items, isEmpty);
+    expect(find.text('Register locally'), findsOneWidget);
+  });
 }
 
 class _TestSecureStorage implements FlutterSecureStorage {
@@ -326,6 +806,11 @@ class _TestSecureStorage implements FlutterSecureStorage {
 
   static final Map<String, String> _values = {};
   static String? failingReadKey;
+  static String? failingWriteKey;
+  static bool failAfterWrite = false;
+  static String? blockedWriteKey;
+  static Completer<void>? writeGate;
+  static String? failingDeleteKey;
 
   static void setValue(String key, String value) {
     _values[key] = value;
@@ -342,10 +827,17 @@ class _TestSecureStorage implements FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
+    if (key == blockedWriteKey) await writeGate!.future;
+    if (key == failingWriteKey && !failAfterWrite) {
+      throw StateError('Simulated storage write failure');
+    }
     if (value == null) {
       _values.remove(key);
     } else {
       _values[key] = value;
+    }
+    if (key == failingWriteKey && failAfterWrite) {
+      throw StateError('Simulated failure after storage write');
     }
   }
 
@@ -375,6 +867,9 @@ class _TestSecureStorage implements FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
+    if (key == failingDeleteKey) {
+      throw StateError('Simulated storage delete failure');
+    }
     _values.remove(key);
   }
 

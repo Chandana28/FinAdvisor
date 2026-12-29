@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 class DemoProfile {
   const DemoProfile({required this.email, required this.phone});
@@ -117,6 +118,15 @@ class DemoTransaction {
     if (total <= 0 || total > 100000000) return null;
     return total;
   }
+
+  static bool isValidDate(String date) {
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) return false;
+    final parsed = DateTime.tryParse('${date}T00:00:00');
+    return parsed != null &&
+        parsed.year.toString().padLeft(4, '0') == date.substring(0, 4) &&
+        parsed.month.toString().padLeft(2, '0') == date.substring(5, 7) &&
+        parsed.day.toString().padLeft(2, '0') == date.substring(8, 10);
+  }
 }
 
 class CsvImportRow {
@@ -146,8 +156,21 @@ class CsvParseResult {
 }
 
 class CsvImportParser {
+  static const maxBytes = 100 * 1024;
+
+  static Future<CsvParseResult> parseStream(Stream<List<int>> stream) async {
+    final buffer = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      if (buffer.length + chunk.length > maxBytes) {
+        return CsvParseResult(rows: [], errors: ['File exceeds 100 KB']);
+      }
+      buffer.add(chunk);
+    }
+    return parse(buffer.takeBytes());
+  }
+
   static CsvParseResult parse(List<int> bytes) {
-    if (bytes.length > 100 * 1024) {
+    if (bytes.length > maxBytes) {
       return CsvParseResult(rows: [], errors: ['File exceeds 100 KB']);
     }
 
@@ -159,12 +182,11 @@ class CsvImportParser {
     }
     if (text.startsWith('\uFEFF')) text = text.substring(1);
     text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-    final records = _parseRecords(text);
-    if (records == null) {
-      return CsvParseResult(
-        rows: [],
-        errors: ['Unterminated quoted CSV field'],
-      );
+    final List<_CsvRecord> records;
+    try {
+      records = _parseRecords(text);
+    } on FormatException catch (error) {
+      return CsvParseResult(rows: [], errors: [error.message]);
     }
     if (records.isEmpty) {
       return CsvParseResult(rows: [], errors: ['File is empty']);
@@ -193,7 +215,7 @@ class CsvImportParser {
       final date = record.fields[0].trim();
       final description = record.fields[1].trim();
       final amount = record.fields[2].trim();
-      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) || !_validDate(date)) {
+      if (!DemoTransaction.isValidDate(date)) {
         errors.add('Row ${record.line}: invalid date');
         valid = false;
       }
@@ -225,19 +247,12 @@ class CsvImportParser {
     return CsvParseResult(rows: rows, errors: errors);
   }
 
-  static bool _validDate(String date) {
-    final parsed = DateTime.tryParse('${date}T00:00:00');
-    return parsed != null &&
-        parsed.year.toString().padLeft(4, '0') == date.substring(0, 4) &&
-        parsed.month.toString().padLeft(2, '0') == date.substring(5, 7) &&
-        parsed.day.toString().padLeft(2, '0') == date.substring(8, 10);
-  }
-
-  static List<_CsvRecord>? _parseRecords(String text) {
+  static List<_CsvRecord> _parseRecords(String text) {
     final records = <_CsvRecord>[];
     final fields = <String>[];
     var field = StringBuffer();
     var quoted = false;
+    var closedQuote = false;
     var line = 1;
     var recordLine = 1;
     for (var index = 0; index < text.length; index++) {
@@ -248,25 +263,32 @@ class CsvImportParser {
           index++;
         } else {
           quoted = false;
+          closedQuote = true;
         }
-      } else if (character == '"' && !quoted && field.isEmpty) {
+      } else if (character == '"' && !quoted && field.isEmpty && !closedQuote) {
         quoted = true;
       } else if (character == ',' && !quoted) {
         fields.add(field.toString());
         field = StringBuffer();
+        closedQuote = false;
       } else if (character == '\n' && !quoted) {
         fields.add(field.toString());
         records.add(_CsvRecord(recordLine, List<String>.from(fields)));
         fields.clear();
         field = StringBuffer();
+        closedQuote = false;
         line++;
         recordLine = line;
       } else {
+        if (!quoted && (closedQuote || character == '"')) {
+          throw const FormatException('Malformed quoted CSV field');
+        }
         field.write(character);
+        if (character == '\n') line++;
       }
     }
-    if (quoted) return null;
-    if (field.isNotEmpty || fields.isNotEmpty) {
+    if (quoted) throw const FormatException('Unterminated quoted CSV field');
+    if (field.isNotEmpty || fields.isNotEmpty || closedQuote) {
       fields.add(field.toString());
       records.add(_CsvRecord(recordLine, List<String>.from(fields)));
     }

@@ -68,16 +68,16 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [~] Device authentication and local profile management: demo flows exist; authentication and deletion need testing.
 - [~] Manual transaction entry and editing: demo flows exist; failure and concurrency handling remain open.
 - [x] Exact paise conversion and fiction-only manual expense review implemented in the demo.
-- [~] CSV review/import: constrained demo exists; reviewed classifications, duplicate handling, and recovery need work.
+- [~] CSV review/import: reviewed classifications persist and repeated rows are flagged; mapping, provenance, undo, and full reconciliation remain open.
 - [~] Deterministic classification and duplicate warnings exist; transfer reconciliation is incomplete.
-- [~] Dashboard and budget demos exist; monthly and transaction-type calculations need reconciliation.
-- [~] Account deletion UI exists; interrupted deletion and secure-state clearing need verification.
+- [~] Dashboard and budgets use current-month gross expenses; transfers and unlinked refunds are excluded. Full reconciliation remains open.
+- [~] Account deletion supports interruption recovery in simulated storage tests; device and secure-erasure verification remain open.
 
 ### Phase 3: Hardening and pilot
 
 - [ ] Independent security assessment and threat-model review.
 - [ ] Permission, dependency, network, backup, and release-signing verification.
-- [~] Startup storage-read failures and malformed data now block access with retry; migration, write failures, deletion, and lifecycle relock remain insufficiently tested.
+- [~] Read/write failures, overlapping controller writes, interrupted deletion, and lifecycle locking have automated fake-storage/widget tests; device, migration, and OS snapshot verification remain open.
 - [ ] Accessibility, usability, performance, and low-storage testing.
 - [ ] API 35 emulator plus agreed physical-device validation.
 - [ ] Fictional local-only representative pilot and release checklist.
@@ -109,7 +109,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis and 18 tests passed on 29 December 2026. Previous emulator checks covered navigation and selected persistence flows, not a full workflow or security assessment. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+Flutter analysis, 32 tests, and a debug APK build passed on 29 December 2026. The updated APK launched on a read-only API 36 emulator and displayed navigation and a fictional transaction entry; its restart check was interrupted. Earlier emulator checks covered selected persistence flows, not a full workflow or security assessment. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 

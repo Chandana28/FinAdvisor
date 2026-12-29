@@ -30,10 +30,12 @@ Emulator verification confirmed Android secure preferences contained `finadvisor
 
 CSV import is now being extended with a local `.csv` file picker, exact `date,description,amount` header validation, 100 KB and 1000-row limits, exact paise conversion, invalid-row reporting, and review-before-add UI. Duplicate detection and bank-format adapters remain separate future work.
 
-Phase 2 is incomplete. Demo controls exist for import review, search/filter, budgets, dashboard, app lock, and deletion, but reviewed import classifications, monthly calculations, failure recovery, and security behavior are not fully correct or verified.
+Phase 2 is incomplete. Import review selections persist, repeated rows are flagged, and dashboard/budget gross expenses are limited to the current month; transfers, refunds, and invalid/undated rows are excluded. Import mapping, provenance, undo, refund reconciliation, and full acceptance remain open.
 
 Phase 3 is approved and in progress. Planned validation covers the security baseline and threat model, permissions/network/backup/release behavior, migration and secure-state failures, exact arithmetic, accessibility/usability/performance/low-storage tests, and a fictional local-only pilot on the API 35 emulator plus one agreed physical Android device.
 
-The first Phase 3 hardening pass added unterminated-CSV rejection, legacy JSON defaults, and an unverified lifecycle-relock attempt. On 29 December 2026, storage-read failures, malformed records, unsupported schema markers, and invalid lock settings were changed to block access with a retry screen; analysis and 18 tests passed. This does not resolve failed writes, concurrent changes, interrupted deletion, or lifecycle-authentication correctness.
+On 29 December 2026, storage-read/write failures were changed to block access with retry, transaction changes were serialized, deletion recovery was added, and lifecycle locking was tested with simulated authentication. CSV reading is bounded and malformed quoting is rejected. Analysis, 32 tests, and a debug APK build passed. Tests use fake storage and authentication: actual Android process interruption, app-switch snapshots, lock behavior, low storage, and secure deletion remain unverified.
+
+The updated debug APK installed and launched on a read-only API 36 emulator. Navigation and a fictional `125.50` entry were displayed; the subsequent restart/persistence check was interrupted and remains unverified for this build.
 
 The hardening APK was installed on the API 35 medium-phone emulator. Overview totals, Activity import/add controls, Plan budgets, Profile app-lock/delete controls, and persisted transaction data were visible; no crash-buffer entry was recorded.

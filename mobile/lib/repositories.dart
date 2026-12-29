@@ -11,6 +11,7 @@ class LocalProfileRepository {
 
   static const profileKey = 'finadvisor_demo_profile';
   static const lockKey = 'finadvisor_app_lock_enabled';
+  static const deletionKey = 'finadvisor_deletion_pending';
   final FlutterSecureStorage storage;
 
   Future<DemoProfile?> read() async {
@@ -37,6 +38,18 @@ class LocalProfileRepository {
   Future<void> delete() async {
     await storage.delete(key: profileKey);
   }
+
+  Future<bool> deletionPending() async {
+    final value = await storage.read(key: deletionKey);
+    if (value == null) return false;
+    if (value == 'true') return true;
+    throw const FormatException('Invalid deletion state');
+  }
+
+  Future<void> markDeletionPending() =>
+      storage.write(key: deletionKey, value: 'true');
+
+  Future<void> clearDeletionPending() => storage.delete(key: deletionKey);
 }
 
 class LocalTransactionRepository {
@@ -114,95 +127,176 @@ class MvpController extends ChangeNotifier {
   List<DemoTransaction> items = [];
   Map<String, int> budgets = {};
   bool loaded = false;
+  bool writeFailed = false;
+  bool deleting = false;
+  Future<void> _pending = Future<void>.value();
 
-  Future<void> load() async {
+  Future<void> _serialize(Future<void> Function() operation) {
+    final result = _pending.then((_) => operation());
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
+
+  Future<void> load() => _serialize(() async {
     loaded = false;
     final loadedItems = await transactions.readAll();
     final loadedBudgets = await transactions.readBudgets();
     items = loadedItems;
     budgets = loadedBudgets;
     loaded = true;
+    writeFailed = false;
     notifyListeners();
-  }
+  });
 
   void _requireLoaded() {
     if (!loaded) throw StateError('Local data has not been loaded');
   }
 
-  Future<void> add(DemoTransaction transaction) async {
-    _requireLoaded();
-    items.insert(0, transaction);
-    await transactions.writeAll(items);
-    notifyListeners();
-  }
-
-  Future<void> replace(DemoTransaction transaction) async {
-    _requireLoaded();
-    final index = items.indexWhere((item) => item.id == transaction.id);
-    if (index >= 0) items[index] = transaction;
-    await transactions.writeAll(items);
-    notifyListeners();
-  }
-
-  Future<void> remove(String id) async {
-    _requireLoaded();
-    items.removeWhere((item) => item.id == id);
-    await transactions.writeAll(items);
-    notifyListeners();
-  }
-
-  Future<void> importRows(List<CsvImportRow> rows) async {
-    _requireLoaded();
-    final added = rows
-        .where((row) => row.included)
-        .map(
-          (row) => DemoTransaction(
-            id: '${row.date}-${row.description}-${row.amountPaise}-${items.length}',
-            date: row.date,
-            description: row.description,
-            amountPaise: row.amountPaise,
-            category: classifyCategory(row.description),
-            priority: classifyPriority(row.description),
-            type: 'Expense',
-            source: 'CSV',
-          ),
-        )
-        .toList();
-    items.insertAll(0, added);
-    await transactions.writeAll(items);
-    notifyListeners();
-  }
-
-  Future<void> setBudget(String category, int amountPaise) async {
-    _requireLoaded();
-    if (amountPaise <= 0) {
-      budgets.remove(category);
-    } else {
-      budgets[category] = amountPaise;
+  Future<void> _mutate(
+    Future<void> Function() operation, {
+    bool deletion = false,
+  }) {
+    if (deleting && !deletion) {
+      return Future<void>.error(StateError('Deletion is in progress'));
     }
-    await transactions.writeBudgets(budgets);
-    notifyListeners();
+    return _serialize(() async {
+      _requireLoaded();
+      try {
+        await operation();
+        notifyListeners();
+      } catch (_) {
+        loaded = false;
+        writeFailed = true;
+        notifyListeners();
+        rethrow;
+      }
+    });
   }
 
-  Future<void> deleteAllData() async {
-    _requireLoaded();
-    items.clear();
-    budgets.clear();
+  Future<void> add(DemoTransaction transaction) => _mutate(() async {
+    final updated = [transaction, ...items];
+    await transactions.writeAll(updated);
+    items = updated;
+  });
+
+  Future<void> replace(DemoTransaction transaction) => _mutate(() async {
+    final updated = List<DemoTransaction>.of(items);
+    final index = updated.indexWhere((item) => item.id == transaction.id);
+    if (index >= 0) updated[index] = transaction;
+    await transactions.writeAll(updated);
+    items = updated;
+  });
+
+  Future<void> remove(String id) => _mutate(() async {
+    final updated = items.where((item) => item.id != id).toList();
+    await transactions.writeAll(updated);
+    items = updated;
+  });
+
+  Future<void> importRows(List<CsvImportRow> rows) => _mutate(() async {
+    final existingIds = items.map((item) => item.id).toSet();
+    var nextId = DateTime.now().microsecondsSinceEpoch;
+    final added = rows.where((row) => row.included).map((row) {
+      String id;
+      do {
+        id = 'csv-${nextId++}';
+      } while (!existingIds.add(id));
+      return DemoTransaction(
+        id: id,
+        date: row.date,
+        description: row.description,
+        amountPaise: row.amountPaise,
+        category: row.category,
+        priority: row.priority,
+        type: 'Expense',
+        source: 'CSV',
+      );
+    }).toList();
+    final updated = [...added, ...items];
+    await transactions.writeAll(updated);
+    items = updated;
+  });
+
+  Future<void> setBudget(String category, int amountPaise) => _mutate(() async {
+    final updated = Map<String, int>.of(budgets);
+    if (amountPaise <= 0) {
+      updated.remove(category);
+    } else {
+      updated[category] = amountPaise;
+    }
+    await transactions.writeBudgets(updated);
+    budgets = updated;
+  });
+
+  Future<void> _finishDeletion(LocalProfileRepository profile) async {
     await transactions.deleteAll();
-    notifyListeners();
+    await profile.delete();
+    await profile.setLockEnabled(false);
+    await profile.clearDeletionPending();
+    items = [];
+    budgets = {};
   }
 
-  int get totalExpensePaise => items
-      .where((item) => item.type == 'Expense')
-      .fold(0, (sum, item) => sum + item.amountPaise);
+  Future<void> deleteAllData(LocalProfileRepository profile) {
+    if (deleting) {
+      return Future<void>.error(StateError('Deletion is in progress'));
+    }
+    deleting = true;
+    notifyListeners();
+    return _mutate(() async {
+      await profile.markDeletionPending();
+      await _finishDeletion(profile);
+    }, deletion: true).whenComplete(() {
+      deleting = false;
+      notifyListeners();
+    });
+  }
 
-  int expenseForCategory(String category) => items
-      .where(
-        (item) =>
-            item.type == 'Expense' &&
-            item.category.toLowerCase() == category.toLowerCase(),
-      )
-      .fold(0, (sum, item) => sum + item.amountPaise);
+  Future<void> resumeDeletion(LocalProfileRepository profile) =>
+      _serialize(() async {
+        try {
+          if (!await profile.deletionPending()) {
+            throw StateError('No deletion is pending');
+          }
+          await _finishDeletion(profile);
+          writeFailed = false;
+          notifyListeners();
+        } catch (_) {
+          loaded = false;
+          writeFailed = true;
+          notifyListeners();
+          rethrow;
+        }
+      });
+
+  Iterable<DemoTransaction> itemsForMonth(DateTime month) {
+    final prefix =
+        '${month.year.toString().padLeft(4, '0')}-${month.month.toString().padLeft(2, '0')}-';
+    return items.where(
+      (item) =>
+          item.date.startsWith(prefix) &&
+          DemoTransaction.isValidDate(item.date),
+    );
+  }
+
+  int totalForType(String type, {DateTime? month}) =>
+      itemsForMonth(month ?? DateTime.now())
+          .where((item) => item.type == type)
+          .fold(0, (sum, item) => sum + item.amountPaise);
+
+  int expenseForCategory(String category, {DateTime? month}) =>
+      itemsForMonth(month ?? DateTime.now())
+          .where(
+            (item) =>
+                item.type == 'Expense' &&
+                item.category.toLowerCase() == category.toLowerCase(),
+          )
+          .fold(0, (sum, item) => sum + item.amountPaise);
+
+  int expenseForPriority(String priority, {DateTime? month}) =>
+      itemsForMonth(month ?? DateTime.now())
+          .where((item) => item.type == 'Expense' && item.priority == priority)
+          .fold(0, (sum, item) => sum + item.amountPaise);
 
   bool isDuplicate(CsvImportRow row) {
     final description = row.description.trim().toLowerCase();
@@ -212,6 +306,22 @@ class MvpController extends ChangeNotifier {
           item.description.trim().toLowerCase() == description &&
           item.amountPaise == row.amountPaise,
     );
+  }
+
+  void prepareImport(List<CsvImportRow> rows) {
+    final seen = <(String, String, int)>{};
+    for (final row in rows) {
+      final key = (
+        row.date,
+        row.description.trim().toLowerCase(),
+        row.amountPaise,
+      );
+      final repeatedInFile = !seen.add(key);
+      row.duplicate = repeatedInFile || isDuplicate(row);
+      row.category = classifyCategory(row.description);
+      row.priority = classifyPriority(row.description);
+      if (row.duplicate) row.included = false;
+    }
   }
 
   static String classifyCategory(String description) {

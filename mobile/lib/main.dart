@@ -24,17 +24,37 @@ class FinAdvisorScope extends InheritedNotifier<MvpController> {
   }
 }
 
+Future<void> _runDataChange(
+  BuildContext context,
+  Future<void> Function() change,
+) async {
+  try {
+    await change();
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Could not save. Reload local data and check the result.',
+        ),
+      ),
+    );
+  }
+}
+
 class FinAdvisorApp extends StatefulWidget {
   const FinAdvisorApp({
     super.key,
     this.checkAppLock = false,
     this.controller,
     this.profileRepository,
+    this.authenticate,
   });
 
   final bool checkAppLock;
   final MvpController? controller;
   final LocalProfileRepository? profileRepository;
+  final Future<bool> Function()? authenticate;
 
   @override
   State<FinAdvisorApp> createState() => _FinAdvisorAppState();
@@ -48,12 +68,18 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
   bool _checking = true;
   bool _locked = false;
   bool _storageError = false;
+  bool _deletionPending = false;
+  bool _lockEnabled = false;
+  bool _authenticating = false;
+  bool _backgroundedDuringAuth = false;
+  bool _profileWriteFailed = false;
 
   @override
   void initState() {
     super.initState();
     controller = widget.controller ?? MvpController();
     profileRepository = widget.profileRepository ?? LocalProfileRepository();
+    controller.addListener(_onControllerChanged);
     WidgetsBinding.instance.addObserver(this);
     _start();
   }
@@ -61,40 +87,82 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    controller.removeListener(_onControllerChanged);
     if (widget.controller == null) controller.dispose();
     super.dispose();
   }
 
+  void _onControllerChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (controller.writeFailed) {
+        _storageError = true;
+        _checking = false;
+      }
+    });
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && widget.checkAppLock) {
-      profileRepository
-          .isLockEnabled()
-          .then((enabled) {
-            if (!mounted || !enabled) return;
-            setState(() => _locked = true);
-          })
-          .catchError((Object error) {
-            if (!mounted) return;
-            setState(() {
-              _storageError = true;
-              _checking = false;
-            });
-          });
+    if (!widget.checkAppLock || !_lockEnabled) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (_authenticating &&
+          (state == AppLifecycleState.hidden ||
+              state == AppLifecycleState.paused ||
+              state == AppLifecycleState.detached)) {
+        _backgroundedDuringAuth = true;
+      }
+      if (mounted) setState(() => _locked = true);
     }
+  }
+
+  void _onLockChanged(bool enabled) {
+    if (!mounted) return;
+    setState(() {
+      _lockEnabled = enabled;
+      if (!enabled) {
+        _locked = false;
+      } else {
+        final state = WidgetsBinding.instance.lifecycleState;
+        if (state != null && state != AppLifecycleState.resumed) _locked = true;
+      }
+    });
+  }
+
+  void _onProfileWriteFailed() {
+    if (!mounted) return;
+    setState(() {
+      _profileWriteFailed = true;
+      _storageError = true;
+    });
   }
 
   Future<void> _start() async {
     setState(() {
       _checking = true;
       _storageError = false;
+      _profileWriteFailed = false;
     });
     try {
+      final pending = await profileRepository.deletionPending();
+      if (pending) {
+        if (!mounted) return;
+        setState(() {
+          _deletionPending = true;
+          _checking = false;
+        });
+        return;
+      }
       await controller.load();
       await profileRepository.read();
       final enabled = await profileRepository.isLockEnabled();
       if (!mounted) return;
       setState(() {
+        _deletionPending = false;
+        _lockEnabled = enabled;
         _locked = widget.checkAppLock && enabled;
         _checking = false;
       });
@@ -107,23 +175,119 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
     }
   }
 
-  Future<void> unlock() async {
-    var authenticated = false;
+  Future<void> _resumeDeletion() async {
+    setState(() => _checking = true);
     try {
-      authenticated = await auth.authenticate(
-        localizedReason: 'Unlock your local FinAdvisor data',
-        biometricOnly: false,
-        sensitiveTransaction: true,
-      );
+      await controller.resumeDeletion(profileRepository);
+      if (mounted) await _start();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _storageError = true;
+        _checking = false;
+      });
+    }
+  }
+
+  Future<void> unlock() async {
+    if (_authenticating) return;
+    var authenticated = false;
+    _authenticating = true;
+    _backgroundedDuringAuth = false;
+    try {
+      authenticated =
+          await (widget.authenticate?.call() ??
+              auth.authenticate(
+                localizedReason: 'Unlock your local FinAdvisor data',
+                biometricOnly: false,
+                sensitiveTransaction: true,
+              ));
     } catch (_) {
       authenticated = false;
     }
+    _authenticating = false;
     if (!mounted) return;
-    setState(() => _locked = !authenticated);
+    setState(() => _locked = !authenticated || _backgroundedDuringAuth);
   }
 
   @override
   Widget build(BuildContext context) {
+    final Widget? blockingScreen = _checking || controller.deleting
+        ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+        : _storageError
+        ? Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      controller.writeFailed || _profileWriteFailed
+                          ? 'The change could not be confirmed. It may or may not have been saved. '
+                                'Retry to reload and check your data. Do not clear app data or uninstall.'
+                          : 'Local data could not be opened. '
+                                'Retry, and do not clear app data or uninstall.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(onPressed: _start, child: const Text('Retry')),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : _deletionPending
+        ? Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'An earlier deletion was interrupted. '
+                      'Resume deletion to remove the remaining local data.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _resumeDeletion,
+                      child: const Text('Resume deletion'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : _locked
+        ? Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.lock_outline, size: 48),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'FinAdvisor is locked',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: unlock,
+                      child: const Text('Unlock with device access'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : null;
     return FinAdvisorScope(
       controller: controller,
       child: MaterialApp(
@@ -136,59 +300,22 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
           ),
           useMaterial3: true,
         ),
-        home: _checking
-            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-            : _storageError
-            ? Scaffold(
-                body: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'Local data could not be opened. '
-                          'Retry, and do not clear app data or uninstall.',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: _start,
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            : _locked
-            ? Scaffold(
-                body: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.lock_outline, size: 48),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'FinAdvisor is locked',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: unlock,
-                          child: const Text('Unlock with device access'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            : DemoHome(profileRepository: profileRepository),
+        home: DemoHome(
+          profileRepository: profileRepository,
+          onLockChanged: _onLockChanged,
+          onProfileWriteFailed: _onProfileWriteFailed,
+          authenticate: widget.authenticate,
+        ),
+        builder: (context, child) => Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: blockingScreen != null,
+              child: child ?? const SizedBox.shrink(),
+            ),
+            ?blockingScreen,
+          ],
+        ),
       ),
     );
   }
@@ -286,10 +413,9 @@ class _TransactionDialogState extends State<TransactionDialog> {
                   labelText: 'Date (YYYY-MM-DD)',
                 ),
                 validator: (value) {
-                  if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value ?? '')) {
-                    return 'Use YYYY-MM-DD';
-                  }
-                  return null;
+                  return DemoTransaction.isValidDate(value ?? '')
+                      ? null
+                      : 'Enter a valid date in YYYY-MM-DD format';
                 },
               ),
               DropdownButtonFormField<String>(
@@ -512,7 +638,7 @@ class _PlanPageState extends State<PlanPage> {
     final controllerText = TextEditingController(
       text: controller.budgets[category] == null
           ? ''
-          : (controller.budgets[category]! ~/ 100).toString(),
+          : '${controller.budgets[category]! ~/ 100}.${(controller.budgets[category]! % 100).toString().padLeft(2, '0')}',
     );
     final amount = await showDialog<String>(
       context: context,
@@ -537,8 +663,16 @@ class _PlanPageState extends State<PlanPage> {
     );
     if (amount == null) return;
     final paise = DemoTransaction.parseAmountPaise(amount);
-    if (paise == null) return;
-    await controller.setBudget(category, paise);
+    if (!mounted) return;
+    if (paise == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a valid budget from 0.01 to 1000000.00 INR.'),
+        ),
+      );
+      return;
+    }
+    await _runDataChange(context, () => controller.setBudget(category, paise));
   }
 
   @override
@@ -564,7 +698,7 @@ class _PlanPageState extends State<PlanPage> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Set monthly budgets and review transparent local observations.',
+          'Current month: gross expenses only. Transfers and unlinked refunds are excluded.',
         ),
         const SizedBox(height: 16),
         for (final category in categories)
@@ -605,9 +739,18 @@ class _PlanPageState extends State<PlanPage> {
 }
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, required this.profileRepository});
+  const ProfilePage({
+    super.key,
+    required this.profileRepository,
+    required this.onLockChanged,
+    required this.onProfileWriteFailed,
+    this.authenticate,
+  });
 
   final LocalProfileRepository profileRepository;
+  final ValueChanged<bool> onLockChanged;
+  final VoidCallback onProfileWriteFailed;
+  final Future<bool> Function()? authenticate;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -620,6 +763,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool lockEnabled = false;
   bool loading = true;
   bool loadFailed = false;
+  String loadError = 'Local profile could not be opened.';
 
   @override
   void initState() {
@@ -647,6 +791,25 @@ class _ProfilePageState extends State<ProfilePage> {
       setState(() {
         loading = false;
         loadFailed = true;
+        loadError = 'Local profile could not be opened.';
+      });
+    }
+  }
+
+  Future<void> _profileChange(Future<void> Function() change) async {
+    setState(() => loading = true);
+    try {
+      await change();
+      if (mounted) await _load();
+    } catch (_) {
+      if (!mounted) return;
+      widget.onProfileWriteFailed();
+      setState(() {
+        loading = false;
+        loadFailed = true;
+        loadError =
+            'The change could not be confirmed and may be incomplete. '
+            'Retry to reload and check your data.';
       });
     }
   }
@@ -657,26 +820,35 @@ class _ProfilePageState extends State<ProfilePage> {
       builder: (_) => ProfileDialog(initial: profile),
     );
     if (result == null) return;
-    await profileRepository.write(result);
     if (!mounted) return;
-    setState(() => profile = result);
+    await _profileChange(() => profileRepository.write(result));
   }
 
   Future<void> toggleLock(bool enabled) async {
-    if (enabled) {
-      var authenticated = false;
-      try {
-        authenticated = await auth.authenticate(
-          localizedReason: 'Confirm device access for FinAdvisor app lock',
-        );
-      } catch (_) {
-        authenticated = false;
-      }
-      if (!authenticated) return;
+    var authenticated = false;
+    try {
+      authenticated =
+          await (widget.authenticate?.call() ??
+              auth.authenticate(
+                localizedReason:
+                    'Confirm device access to change FinAdvisor app lock',
+              ));
+    } catch (_) {
+      authenticated = false;
     }
-    await profileRepository.setLockEnabled(enabled);
     if (!mounted) return;
-    setState(() => lockEnabled = enabled);
+    if (!authenticated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Device authentication was not completed.'),
+        ),
+      );
+      return;
+    }
+    await _profileChange(() async {
+      await profileRepository.setLockEnabled(enabled);
+      widget.onLockChanged(enabled);
+    });
   }
 
   Future<void> deleteAll(MvpController controller) async {
@@ -704,21 +876,22 @@ class _ProfilePageState extends State<ProfilePage> {
 
     var authenticated = false;
     try {
-      authenticated = await auth.authenticate(
-        localizedReason: 'Confirm deletion of all local FinAdvisor data',
-      );
+      authenticated =
+          await (widget.authenticate?.call() ??
+              auth.authenticate(
+                localizedReason:
+                    'Confirm deletion of all local FinAdvisor data',
+              ));
     } catch (_) {
       authenticated = false;
     }
     if (!authenticated) return;
 
-    await profileRepository.delete();
-    await profileRepository.setLockEnabled(false);
-    await controller.deleteAllData();
     if (!mounted) return;
-    setState(() {
-      profile = null;
-      lockEnabled = false;
+    final onLockChanged = widget.onLockChanged;
+    await _profileChange(() async {
+      await controller.deleteAllData(profileRepository);
+      onLockChanged(false);
     });
   }
 
@@ -733,7 +906,10 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Local profile could not be opened.'),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(loadError, textAlign: TextAlign.center),
+            ),
             FilledButton(onPressed: _load, child: const Text('Retry')),
           ],
         ),
@@ -754,7 +930,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ? const ListTile(
                   leading: Icon(Icons.person_outline),
                   title: Text('No local profile'),
-                  subtitle: Text('No personal data is stored'),
+                  subtitle: Text('No profile saved'),
                 )
               : ListTile(
                   leading: const Icon(Icons.person_outline),
@@ -867,9 +1043,18 @@ class _ProfileDialogState extends State<ProfileDialog> {
 }
 
 class DemoHome extends StatefulWidget {
-  const DemoHome({super.key, required this.profileRepository});
+  const DemoHome({
+    super.key,
+    required this.profileRepository,
+    required this.onLockChanged,
+    required this.onProfileWriteFailed,
+    this.authenticate,
+  });
 
   final LocalProfileRepository profileRepository;
+  final ValueChanged<bool> onLockChanged;
+  final VoidCallback onProfileWriteFailed;
+  final Future<bool> Function()? authenticate;
 
   @override
   State<DemoHome> createState() => _DemoHomeState();
@@ -884,7 +1069,12 @@ class _DemoHomeState extends State<DemoHome> {
       const OverviewPage(),
       const ActivityPage(),
       const PlanPage(),
-      ProfilePage(profileRepository: widget.profileRepository),
+      ProfilePage(
+        profileRepository: widget.profileRepository,
+        onLockChanged: widget.onLockChanged,
+        onProfileWriteFailed: widget.onProfileWriteFailed,
+        authenticate: widget.authenticate,
+      ),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -946,16 +1136,11 @@ class OverviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = FinAdvisorScope.of(context);
     final theme = Theme.of(context);
-    final expense = controller.totalExpensePaise;
-    final need = controller.items
-        .where((item) => item.priority == 'Need')
-        .fold(0, (sum, item) => sum + item.amountPaise);
-    final want = controller.items
-        .where((item) => item.priority == 'Want')
-        .fold(0, (sum, item) => sum + item.amountPaise);
-    final income = controller.items
-        .where((item) => item.type == 'Income')
-        .fold(0, (sum, item) => sum + item.amountPaise);
+    final month = DateTime.now();
+    final expense = controller.totalForType('Expense', month: month);
+    final need = controller.expenseForPriority('Need', month: month);
+    final want = controller.expenseForPriority('Want', month: month);
+    final income = controller.totalForType('Income', month: month);
     final net = income - expense;
 
     return ListView(
@@ -965,7 +1150,10 @@ class OverviewPage extends StatelessWidget {
         const SizedBox(height: 8),
         Text('Good morning, Alex', style: theme.textTheme.headlineMedium),
         const SizedBox(height: 6),
-        const Text('A local view of your fictional spending.'),
+        Text(
+          'Month: ${month.year}-${month.month.toString().padLeft(2, '0')}. '
+          'Gross expenses only; transfers, refunds and undated records are excluded.',
+        ),
         const SizedBox(height: 24),
         Card(
           color: const Color(0xff285a46),
@@ -975,7 +1163,7 @@ class OverviewPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Total expenses',
+                  'Monthly gross expenses',
                   style: TextStyle(color: Colors.white70),
                 ),
                 const SizedBox(height: 12),
@@ -987,7 +1175,10 @@ class OverviewPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                Text('Net cash flow', style: theme.textTheme.titleLarge),
+                Text(
+                  'Income minus expenses',
+                  style: theme.textTheme.titleLarge,
+                ),
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.account_balance_wallet_outlined),
@@ -1044,7 +1235,10 @@ class OverviewPage extends StatelessWidget {
                     'Entertainment',
                     'Other',
                   ].map((category) {
-                    final amount = controller.expenseForCategory(category);
+                    final amount = controller.expenseForCategory(
+                      category,
+                      month: month,
+                    );
                     return amount == 0
                         ? const SizedBox.shrink()
                         : ListTile(
@@ -1106,7 +1300,8 @@ class _ActivityPageState extends State<ActivityPage> {
       builder: (_) => const TransactionDialog(),
     );
     if (result == null) return;
-    await controller.add(result);
+    if (!mounted) return;
+    await _runDataChange(context, () => controller.add(result));
   }
 
   Future<void> editTransaction(
@@ -1118,7 +1313,8 @@ class _ActivityPageState extends State<ActivityPage> {
       builder: (_) => TransactionDialog(initial: transaction),
     );
     if (result == null) return;
-    await controller.replace(result);
+    if (!mounted) return;
+    await _runDataChange(context, () => controller.replace(result));
   }
 
   Future<void> deleteTransaction(
@@ -1142,23 +1338,28 @@ class _ActivityPageState extends State<ActivityPage> {
         ],
       ),
     );
-    if (confirmed == true) await controller.remove(transaction.id);
+    if (confirmed == true && mounted) {
+      await _runDataChange(context, () => controller.remove(transaction.id));
+    }
   }
 
   Future<void> importCsv(MvpController controller) async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['csv'],
-    );
-    if (picked == null) return;
-    final bytes = await picked.readAsBytes();
-    final parsed = CsvImportParser.parse(bytes);
-    for (final row in parsed.rows) {
-      row.duplicate = controller.isDuplicate(row);
-      row.category = MvpController.classifyCategory(row.description);
-      row.priority = MvpController.classifyPriority(row.description);
-      if (row.duplicate) row.included = false;
+    final CsvParseResult parsed;
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['csv'],
+      );
+      if (picked == null) return;
+      parsed = await CsvImportParser.parseStream(picked.readAsByteStream());
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read the selected CSV file.')),
+      );
+      return;
     }
+    controller.prepareImport(parsed.rows);
     if (!mounted) return;
     final result = await showDialog<List<CsvImportRow>>(
       context: context,
@@ -1166,8 +1367,8 @@ class _ActivityPageState extends State<ActivityPage> {
         result: CsvParseResult(rows: parsed.rows, errors: parsed.errors),
       ),
     );
-    if (result == null || result.isEmpty) return;
-    await controller.importRows(result);
+    if (!mounted || result == null || result.isEmpty) return;
+    await _runDataChange(context, () => controller.importRows(result));
   }
 
   @override
