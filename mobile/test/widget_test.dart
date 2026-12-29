@@ -234,6 +234,46 @@ void main() {
     },
   );
 
+  test(
+    'CSV import provenance allows undo without removing manual edits',
+    () async {
+      final storage = const _TestSecureStorage();
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(storage: storage),
+      );
+      await controller.load();
+      await controller.add(
+        const DemoTransaction(
+          id: 'manual-1',
+          description: 'Fictional manual entry',
+          amountPaise: 500,
+          category: 'Dining',
+          priority: 'Want',
+          date: '2026-11-25',
+        ),
+      );
+      await controller.importRows([
+        CsvImportRow(
+          date: '2026-11-25',
+          description: 'Fictional import',
+          amountPaise: 12550,
+          category: 'Groceries',
+          priority: 'Need',
+        ),
+      ]);
+
+      expect(controller.importIds, hasLength(1));
+      final importId = controller.importIds.first;
+      expect(controller.items.any((item) => item.importId == importId), isTrue);
+
+      await controller.undoImport(importId);
+      await controller.load();
+      expect(controller.items, hasLength(1));
+      expect(controller.items.single.id, 'manual-1');
+      expect(controller.items.single.description, 'Fictional manual entry');
+    },
+  );
+
   test('budget spending is calculated by exact category paise', () async {
     final controller = MvpController(
       transactions: LocalTransactionRepository(

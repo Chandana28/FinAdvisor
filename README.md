@@ -68,7 +68,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [~] Device authentication and local profile management: demo flows exist; authentication and deletion need testing.
 - [~] Manual transaction entry and editing: demo flows exist; failure and concurrency handling remain open.
 - [x] Exact paise conversion and fiction-only manual expense review implemented in the demo.
-- [~] CSV review/import: reviewed classifications persist and repeated rows are flagged; mapping, provenance, undo, and full reconciliation remain open.
+- [~] CSV review/import: reviewed classifications persist, repeated rows are flagged, and imports have provenance plus confirmed undo; mapping and full reconciliation remain open.
 - [~] Deterministic classification and duplicate warnings exist; transfer reconciliation is incomplete.
 - [~] Dashboard and budgets use current-month gross expenses; transfers and unlinked refunds are excluded. Full reconciliation remains open.
 - [~] Account deletion supports interruption recovery in simulated storage tests; device and secure-erasure verification remain open.
@@ -109,7 +109,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis, 32 tests, and a debug APK build passed on 29 December 2026. The updated APK launched on a read-only API 36 emulator and displayed navigation and a fictional transaction entry; its restart check was interrupted. Earlier emulator checks covered selected persistence flows, not a full workflow or security assessment. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+Flutter analysis and 33 tests passed on 29 December 2026, and the latest provenance/undo code built successfully as a debug APK. The previous APK launched on a read-only API 36 emulator and displayed navigation and a fictional transaction entry; its restart check was interrupted. The latest APK still needs emulator or physical-device validation. Earlier emulator checks covered selected persistence flows, not a full workflow or security assessment. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 

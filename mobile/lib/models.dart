@@ -46,6 +46,7 @@ class DemoTransaction {
     this.date = '',
     this.type = 'Expense',
     this.source = 'Manual',
+    this.importId,
   });
 
   final String id;
@@ -56,6 +57,7 @@ class DemoTransaction {
   final String date;
   final String type;
   final String source;
+  final String? importId;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -66,6 +68,7 @@ class DemoTransaction {
     'date': date,
     'type': type,
     'source': source,
+    if (importId != null) 'importId': importId,
   };
 
   factory DemoTransaction.fromJson(Map<String, dynamic> json) {
@@ -78,6 +81,7 @@ class DemoTransaction {
       date: json['date'] as String? ?? '',
       type: json['type'] as String? ?? 'Expense',
       source: json['source'] as String? ?? 'Manual',
+      importId: json['importId'] as String?,
     );
   }
 
@@ -88,6 +92,7 @@ class DemoTransaction {
     String? priority,
     String? date,
     String? type,
+    String? importId,
   }) {
     return DemoTransaction(
       id: id,
@@ -98,6 +103,7 @@ class DemoTransaction {
       date: date ?? this.date,
       type: type ?? this.type,
       source: source,
+      importId: importId,
     );
   }
 

@@ -8,7 +8,7 @@
 
 **State:** Phase 3 hardening is in progress, while Phase 2 MVP acceptance remains incomplete. The app is for fictional data only and is not production-safe.
 
-**Latest checkpoint:** Storage-read and write failures block access with a retry, and controller writes are serialized. Interrupted deletion uses a persistent marker and supports resuming; lifecycle locking now covers open dialogs in widget simulations. CSV review selections persist, repeated rows are flagged, malformed quotes are rejected, and import reading is bounded. Current-month gross expenses and budgets exclude transfers, refunds, and invalid/undated transactions. Flutter analysis and 32 tests passed, and the debug APK built. Real Android authentication, process interruption, OS snapshots, low storage, and secure deletion remain unverified. No physical-device pilot or independent security assessment has been completed.
+**Latest checkpoint:** Storage-read and write failures block access with a retry, and controller writes are serialized. Interrupted deletion uses a persistent marker and supports resuming; lifecycle locking now covers open dialogs in widget simulations. CSV review selections persist, repeated rows are flagged, malformed quotes are rejected, and import reading is bounded. CSV imports now retain an import identifier and provide confirmed undo that removes only imported rows while preserving manual transactions and unrelated edits. Current-month gross expenses and budgets exclude transfers, refunds, and invalid/undated transactions. Flutter analysis and 33 tests passed, and the new debug APK was rebuilt successfully. Real Android authentication, process interruption, OS snapshots, low storage, and secure deletion remain unverified. No physical-device pilot or independent security assessment has been completed.
 
 **Latest emulator check:** A read-only API 36 emulator installed and launched the new debug APK; navigation and the Activity form were visible. A fictional description and `125.50` appeared after tapping Save, but the follow-up restart check was interrupted, so persistence of this new build was not confirmed. An initial emulator attempt exited unexpectedly; a software-rendered retry launched successfully.
 
@@ -113,7 +113,7 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-Result at the latest checkpoint: analysis reported no issues and 32 tests passed. The debug APK built. Prior emulator navigation passed; the automated tests use fake storage and authentication and do **not** establish device privacy/security or full workflow correctness.
+Result at the latest checkpoint: analysis reported no issues and 33 tests passed. The debug APK rebuilt successfully with the CSV provenance/undo changes. Prior emulator navigation passed; the automated tests use fake storage and authentication and do **not** establish device privacy/security or full workflow correctness.
 
 Prior browser checks exercised profile flows, expenses, filters, sample import corrections, cancellation, local CSV reading, repeated-import warnings, invalid-row blocking, and mobile-width overflow/navigation. Browser checks were performed interactively; they are not a persisted automated browser suite.
 
@@ -183,8 +183,8 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 ## 9. Phase status: Phase 2 incomplete; Phase 3 in progress
 
 1. [x] Project-local Android SDK, licenses, build tools, platform tools, and NDK installed; debug APK built and navigation observed on API 35 emulator.
-2. [~] Phase 2 demo foundations now preserve import classifications, show current-month gross expenses, serialize controller changes, and support retry after interrupted deletion. Account mapping, import provenance/undo, linked refunds and transfers, and other acceptance criteria remain incomplete.
-3. [~] Phase 3 includes simulated read/write failure, overlapping write, deletion recovery, and lifecycle-lock tests; 32 Flutter tests and analysis pass.
+2. [~] Phase 2 demo foundations now preserve import classifications and provenance, support confirmed import undo, show current-month gross expenses, serialize controller changes, and support retry after interrupted deletion. Account mapping, linked refunds and transfers, and other acceptance criteria remain incomplete.
+3. [~] Phase 3 includes simulated read/write failure, overlapping write, deletion recovery, and lifecycle-lock tests; 33 Flutter tests and analysis pass.
 4. [ ] Verify write failures, deletion interruption, lifecycle authentication, and OS snapshot protection on actual Android devices; improve any resulting findings.
 5. [ ] Complete independent security assessment, migration, permissions/network/backup, accessibility, performance, low-storage, and release checks.
 6. [ ] Complete fictional-data pilot on the approved emulator and an agreed physical Android device.

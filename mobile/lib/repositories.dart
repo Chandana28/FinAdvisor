@@ -196,6 +196,7 @@ class MvpController extends ChangeNotifier {
   Future<void> importRows(List<CsvImportRow> rows) => _mutate(() async {
     final existingIds = items.map((item) => item.id).toSet();
     var nextId = DateTime.now().microsecondsSinceEpoch;
+    final importId = 'import-$nextId';
     final added = rows.where((row) => row.included).map((row) {
       String id;
       do {
@@ -210,9 +211,19 @@ class MvpController extends ChangeNotifier {
         priority: row.priority,
         type: 'Expense',
         source: 'CSV',
+        importId: importId,
       );
     }).toList();
     final updated = [...added, ...items];
+    await transactions.writeAll(updated);
+    items = updated;
+  });
+
+  Iterable<String> get importIds =>
+      items.map((item) => item.importId).whereType<String>().toSet();
+
+  Future<void> undoImport(String importId) => _mutate(() async {
+    final updated = items.where((item) => item.importId != importId).toList();
     await transactions.writeAll(updated);
     items = updated;
   });

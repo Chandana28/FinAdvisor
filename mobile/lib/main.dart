@@ -1371,6 +1371,36 @@ class _ActivityPageState extends State<ActivityPage> {
     await _runDataChange(context, () => controller.importRows(result));
   }
 
+  Future<void> undoLatestImport(MvpController controller) async {
+    final importIds = controller.importIds.toList();
+    if (importIds.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Undo latest CSV import?'),
+        content: const Text(
+          'Imported rows from this import will be removed. Manual transactions and edits to other rows are preserved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Undo import'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _runDataChange(
+        context,
+        () => controller.undoImport(importIds.first),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = FinAdvisorScope.of(context);
@@ -1451,6 +1481,14 @@ class _ActivityPageState extends State<ActivityPage> {
             icon: const Icon(Icons.upload_file_outlined),
             label: const Text('Import local CSV'),
           ),
+          if (controller.importIds.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => undoLatestImport(controller),
+              icon: const Icon(Icons.undo),
+              label: const Text('Undo latest CSV import'),
+            ),
+          ],
           const SizedBox(height: 12),
           if (filtered.isEmpty)
             const Card(child: ListTile(title: Text('No matching transactions')))
