@@ -644,6 +644,126 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
   }
 }
 
+class CsvColumnMappingDialog extends StatefulWidget {
+  const CsvColumnMappingDialog({super.key, required this.headers});
+
+  final List<String> headers;
+
+  @override
+  State<CsvColumnMappingDialog> createState() => _CsvColumnMappingDialogState();
+}
+
+class _CsvColumnMappingDialogState extends State<CsvColumnMappingDialog> {
+  late int? dateColumn;
+  late int? descriptionColumn;
+  late int? amountColumn;
+
+  @override
+  void initState() {
+    super.initState();
+    dateColumn = _suggestColumn({'date', 'transaction date'});
+    descriptionColumn = _suggestColumn({
+      'description',
+      'narration',
+      'merchant',
+    });
+    amountColumn = _suggestColumn({'amount'});
+  }
+
+  int? _suggestColumn(Set<String> names) {
+    for (var index = 0; index < widget.headers.length; index++) {
+      if (names.contains(widget.headers[index].trim().toLowerCase())) {
+        return index;
+      }
+    }
+    return null;
+  }
+
+  Widget _columnDropdown({
+    required String label,
+    required int? value,
+    required ValueChanged<int?> onChanged,
+  }) {
+    return DropdownButtonFormField<int>(
+      isExpanded: true,
+      initialValue: value,
+      decoration: InputDecoration(labelText: label),
+      items: widget.headers.indexed
+          .map(
+            (entry) => DropdownMenuItem(
+              value: entry.$1,
+              child: Text(
+                '${entry.$2.trim().isEmpty ? 'Unnamed' : entry.$2} '
+                '(Column ${entry.$1 + 1})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          )
+          .toList(),
+      onChanged: onChanged,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = [dateColumn, descriptionColumn, amountColumn];
+    final canContinue =
+        columns.every((column) => column != null) &&
+        columns.toSet().length == columns.length;
+    return AlertDialog(
+      title: const Text('Map CSV columns'),
+      content: SizedBox(
+        width: 420,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Text(
+              'Choose the date, description, and positive INR expense columns. '
+              'Dates must use YYYY-MM-DD. Other columns are ignored.',
+            ),
+            const SizedBox(height: 8),
+            _columnDropdown(
+              label: 'Date column',
+              value: dateColumn,
+              onChanged: (value) => setState(() => dateColumn = value),
+            ),
+            _columnDropdown(
+              label: 'Description column',
+              value: descriptionColumn,
+              onChanged: (value) => setState(() => descriptionColumn = value),
+            ),
+            _columnDropdown(
+              label: 'Amount column (INR)',
+              value: amountColumn,
+              onChanged: (value) => setState(() => amountColumn = value),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: canContinue
+              ? () => Navigator.pop(
+                  context,
+                  CsvColumnMapping(
+                    date: dateColumn!,
+                    description: descriptionColumn!,
+                    amount: amountColumn!,
+                  ),
+                )
+              : null,
+          child: const Text('Continue to review'),
+        ),
+      ],
+    );
+  }
+}
+
 class PlanPage extends StatefulWidget {
   const PlanPage({super.key});
 
@@ -1515,7 +1635,7 @@ class _ActivityPageState extends State<ActivityPage> {
   }
 
   Future<void> importCsv(MvpController controller) async {
-    final CsvParseResult parsed;
+    CsvParseResult parsed;
     try {
       final picked = await FilePicker.pickFile(
         type: FileType.custom,
@@ -1523,6 +1643,15 @@ class _ActivityPageState extends State<ActivityPage> {
       );
       if (picked == null) return;
       parsed = await CsvImportParser.parseStream(picked.readAsByteStream());
+      if (parsed.requiresColumnMapping) {
+        if (!mounted) return;
+        final mapping = await showDialog<CsvColumnMapping>(
+          context: context,
+          builder: (_) => CsvColumnMappingDialog(headers: parsed.headers),
+        );
+        if (mapping == null || !mounted) return;
+        parsed = CsvImportParser.mapColumns(parsed, mapping);
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1651,6 +1780,14 @@ class _ActivityPageState extends State<ActivityPage> {
             onPressed: () => importCsv(controller),
             icon: const Icon(Icons.upload_file_outlined),
             label: const Text('Import local CSV'),
+          ),
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'The system picker may show cloud-backed files. Choose only a '
+              'local fictional CSV; supported rows are dated positive INR '
+              'expenses.',
+            ),
           ),
           if (controller.importIds.isNotEmpty) ...[
             const SizedBox(height: 8),

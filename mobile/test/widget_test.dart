@@ -192,6 +192,87 @@ void main() {
     expect(result.rows[1].description, 'Cafe, Example');
   });
 
+  test('CSV parser maps reordered columns without relaxing row validation', () {
+    final parsed = CsvImportParser.parse(
+      utf8.encode(
+        'Memo,Amount,Posted On,Reference\n'
+        'Green Market,125.50,2026-11-25,fictional-1\n'
+        'Invalid,12.00,2026-02-30,fictional-2\n',
+      ),
+    );
+    expect(parsed.requiresColumnMapping, isTrue);
+    final mapped = CsvImportParser.mapColumns(
+      parsed,
+      const CsvColumnMapping(date: 2, description: 0, amount: 1),
+    );
+
+    expect(mapped.rows, hasLength(1));
+    expect(mapped.rows.single.date, '2026-11-25');
+    expect(mapped.rows.single.description, 'Green Market');
+    expect(mapped.rows.single.amountPaise, 12550);
+    expect(mapped.errors, contains('Row 3: invalid date'));
+  });
+
+  test('CSV column mapping requires distinct in-range columns', () {
+    final parsed = CsvImportParser.parse(
+      utf8.encode(
+        'Memo,Amount,Posted On\n'
+        'Green Market,125.50,2026-11-25\n',
+      ),
+    );
+
+    final duplicateColumn = CsvImportParser.mapColumns(
+      parsed,
+      const CsvColumnMapping(date: 0, description: 0, amount: 1),
+    );
+    final outOfRange = CsvImportParser.mapColumns(
+      parsed,
+      const CsvColumnMapping(date: 3, description: 0, amount: 1),
+    );
+    expect(
+      duplicateColumn.errors,
+      contains('Map date, description, and amount to different columns'),
+    );
+    expect(
+      outOfRange.errors,
+      contains('Map date, description, and amount to different columns'),
+    );
+  });
+
+  testWidgets('CSV mapping dialog suggests headers and confirms mapping', (
+    tester,
+  ) async {
+    CsvColumnMapping? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                selected = await showDialog<CsvColumnMapping>(
+                  context: context,
+                  builder: (_) => const CsvColumnMappingDialog(
+                    headers: ['Description', 'Transaction Date', 'Amount'],
+                  ),
+                );
+              },
+              child: const Text('Open mapping'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open mapping'));
+    await tester.pumpAndSettle();
+    expect(find.text('Date column'), findsOneWidget);
+    expect(find.text('Description column'), findsOneWidget);
+    await tester.tap(find.text('Continue to review'));
+    await tester.pumpAndSettle();
+    expect(selected?.date, 1);
+    expect(selected?.description, 0);
+    expect(selected?.amount, 2);
+  });
+
   test('CSV parser rejects invalid rows and wrong header', () {
     final invalidRow = CsvImportParser.parse(
       utf8.encode('date,description,amount\n2026-02-30,Invalid,12.00\n'),

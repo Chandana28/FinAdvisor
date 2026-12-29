@@ -155,10 +155,41 @@ class CsvImportRow {
 }
 
 class CsvParseResult {
-  CsvParseResult({required this.rows, required this.errors});
+  CsvParseResult({
+    required this.rows,
+    required this.errors,
+    this.headers = const [],
+    this.sourceRecords = const [],
+  });
 
   final List<CsvImportRow> rows;
   final List<String> errors;
+  final List<String> headers;
+  final List<CsvSourceRecord> sourceRecords;
+
+  bool get requiresColumnMapping =>
+      headers.isNotEmpty &&
+      errors.length == 1 &&
+      errors.single == 'Header must be exactly date,description,amount';
+}
+
+class CsvSourceRecord {
+  const CsvSourceRecord({required this.line, required this.fields});
+
+  final int line;
+  final List<String> fields;
+}
+
+class CsvColumnMapping {
+  const CsvColumnMapping({
+    required this.date,
+    required this.description,
+    required this.amount,
+  });
+
+  final int date;
+  final int description;
+  final int amount;
 }
 
 class CsvImportParser {
@@ -175,7 +206,10 @@ class CsvImportParser {
     return parse(buffer.takeBytes());
   }
 
-  static CsvParseResult parse(List<int> bytes) {
+  static CsvParseResult parse(
+    List<int> bytes, {
+    CsvColumnMapping? mapping,
+  }) {
     if (bytes.length > maxBytes) {
       return CsvParseResult(rows: [], errors: ['File exceeds 100 KB']);
     }
@@ -199,28 +233,88 @@ class CsvImportParser {
     }
 
     final header = records.first.fields;
-    if (header.length != 3 ||
-        header[0] != 'date' ||
-        header[1] != 'description' ||
-        header[2] != 'amount') {
+    if (mapping == null &&
+        (header.length != 3 ||
+            header[0] != 'date' ||
+            header[1] != 'description' ||
+            header[2] != 'amount')) {
       return CsvParseResult(
         rows: [],
         errors: ['Header must be exactly date,description,amount'],
+        headers: header,
+        sourceRecords: records
+            .skip(1)
+            .map(
+              (record) =>
+                  CsvSourceRecord(line: record.line, fields: record.fields),
+            )
+            .toList(),
       );
     }
 
+    final selectedColumns =
+        mapping ?? const CsvColumnMapping(date: 0, description: 1, amount: 2);
+    if (records.length - 1 > 1000) {
+      return CsvParseResult(
+        rows: [],
+        errors: ['File exceeds 1000 transactions'],
+      );
+    }
+    return _parseMappedRecords(header, records, selectedColumns);
+  }
+
+  static CsvParseResult mapColumns(
+    CsvParseResult source,
+    CsvColumnMapping mapping,
+  ) {
+    if (!source.requiresColumnMapping) {
+      return CsvParseResult(
+        rows: [],
+        errors: ['Column mapping is not available for this file'],
+        headers: source.headers,
+      );
+    }
+    if (source.sourceRecords.length > 1000) {
+      return CsvParseResult(
+        rows: [],
+        errors: ['File exceeds 1000 transactions'],
+        headers: source.headers,
+      );
+    }
+    final records = <_CsvRecord>[
+      _CsvRecord(1, source.headers),
+      ...source.sourceRecords.map(
+        (record) => _CsvRecord(record.line, record.fields),
+      ),
+    ];
+    return _parseMappedRecords(source.headers, records, mapping);
+  }
+
+  static CsvParseResult _parseMappedRecords(
+    List<String> header,
+    List<_CsvRecord> records,
+    CsvColumnMapping mapping,
+  ) {
+    final columns = [mapping.date, mapping.description, mapping.amount];
+    if (columns.toSet().length != columns.length ||
+        columns.any((column) => column < 0 || column >= header.length)) {
+      return CsvParseResult(
+        rows: [],
+        errors: ['Map date, description, and amount to different columns'],
+        headers: header,
+      );
+    }
     final rows = <CsvImportRow>[];
     final errors = <String>[];
-    for (var index = 1; index < records.length; index++) {
-      final record = records[index];
-      var valid = true;
-      if (record.fields.length != 3) {
-        errors.add('Row ${record.line}: expected 3 columns');
+    for (final record in records.skip(1)) {
+      if (record.fields.length != header.length) {
+        errors.add('Row ${record.line}: expected ${header.length} columns');
         continue;
       }
-      final date = record.fields[0].trim();
-      final description = record.fields[1].trim();
-      final amount = record.fields[2].trim();
+      final date = record.fields[mapping.date].trim();
+      final description = record.fields[mapping.description].trim();
+      final amount = record.fields[mapping.amount].trim();
+      var valid = true;
       if (!DemoTransaction.isValidDate(date)) {
         errors.add('Row ${record.line}: invalid date');
         valid = false;
@@ -244,13 +338,7 @@ class CsvImportParser {
         );
       }
     }
-    if (records.length - 1 > 1000) {
-      return CsvParseResult(
-        rows: [],
-        errors: ['File exceeds 1000 transactions'],
-      );
-    }
-    return CsvParseResult(rows: rows, errors: errors);
+    return CsvParseResult(rows: rows, errors: errors, headers: header);
   }
 
   static List<_CsvRecord> _parseRecords(String text) {

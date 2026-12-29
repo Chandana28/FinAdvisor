@@ -26,7 +26,7 @@ For CSV import, select [the fictional sample](prototype/sample-expenses.csv). Se
 |---|---|---|
 | [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
 | [x] 1. Prototype and feasibility | Complete | Browser and Flutter UI foundations, APK build, emulator launch, and Android feasibility verified. |
-| [~] 2. MVP build | Incomplete | Demo foundations exist; correctness, reliability, and acceptance requirements remain open. |
+| [~] 2. MVP build | Incomplete | Demo foundations include generic CSV column mapping; account/currency interpretation, reconciliation, correctness, reliability, and acceptance requirements remain open. |
 | [~] 3. Hardening and pilot | In progress | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
 | [ ] 5. Expansion | Not started | Each PDF/OCR, format, platform, backup, or local-AI feature has a separate accepted gate. |
@@ -113,7 +113,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis and 37 tests passed on 29 December 2026. The current debug APK installed and rendered the dashboard, including its unset savings-goal prompt, on an API 36 emulator using software graphics. Widget tests cover goal setup, calculated milestones, and the changing card color; physical-device, persistence, and security validation remain open. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+Flutter analysis is clean, 40 tests pass, and the updated debug APK builds successfully, including the CSV column-mapping flow. The prior APK installed and rendered the dashboard, including its unset savings-goal prompt, on an API 36 emulator using software graphics; the new mapping flow has not been emulator-tested. Widget tests cover goal setup, calculated milestones, the changing card color, and mapped CSV validation. Physical-device, persistence, and security validation remain open. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 
