@@ -49,6 +49,77 @@ void main() {
     expect(theme.colorScheme.tertiary, const Color(0xfff2bd4b));
   });
 
+  testWidgets('monthly savings goal shows a data-backed title and color', (
+    tester,
+  ) async {
+    const storage = _TestSecureStorage();
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        controller: controller,
+        profileRepository: LocalProfileRepository(storage: storage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final cardFinder = find.byKey(const ValueKey('wellbeing-goal-card'));
+    await tester.scrollUntilVisible(
+      cardFinder,
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final initialColor = tester.widget<Card>(cardFinder).color;
+
+    await tester.tap(find.text('Plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set goal'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('savings-goal-input')),
+      '100.00',
+    );
+    await tester.tap(find.text('Save goal'));
+    await tester.pumpAndSettle();
+    expect(controller.savingsGoalPaise, 10000);
+
+    final date = DateTime.now().toIso8601String().substring(0, 10);
+    await controller.add(
+      DemoTransaction(
+        id: 'goal-income',
+        description: 'Fictional monthly income',
+        amountPaise: 20000,
+        category: 'Other',
+        priority: 'Unclassified',
+        date: date,
+        type: 'Income',
+      ),
+    );
+    await controller.add(
+      DemoTransaction(
+        id: 'goal-expense',
+        description: 'Fictional monthly expense',
+        amountPaise: 17500,
+        category: 'Other',
+        priority: 'Need',
+        date: date,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      cardFinder,
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Goal Builder'), findsOneWidget);
+    expect(find.textContaining('not an account balance'), findsOneWidget);
+    expect(tester.widget<Card>(cardFinder).color, isNot(initialColor));
+  });
+
   testWidgets('navigates between the demo screens', (tester) async {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
@@ -307,6 +378,85 @@ void main() {
       12550,
     );
     expect(controller.budgets['Groceries'], 10000);
+  });
+
+  test(
+    'monthly savings goal persists and milestone titles follow recorded net',
+    () async {
+      final storage = const _TestSecureStorage();
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(storage: storage),
+      );
+      final month = DateTime(2026, 2);
+      await controller.load();
+      expect(controller.savingsProgressPercent(month: month), isNull);
+
+      await controller.setSavingsGoal(10000);
+      expect(controller.savingsProgressPercent(month: month), isNull);
+      Future<DemoTransaction> addRecord(
+        String id,
+        String type,
+        int amountPaise,
+      ) async {
+        final record = DemoTransaction(
+          id: id,
+          description: id,
+          amountPaise: amountPaise,
+          category: 'Other',
+          priority: 'Unclassified',
+          date: '2026-02-10',
+          type: type,
+        );
+        await controller.add(record);
+        return record;
+      }
+
+      await addRecord('goal-income', 'Income', 20000);
+      final expense = await addRecord('goal-expense', 'Expense', 17500);
+      await addRecord('goal-transfer', 'Transfer', 50000);
+      await addRecord('goal-refund', 'Refund', 50000);
+      expect(controller.savingsProgressPercent(month: month), 25);
+      expect(controller.savingsMilestoneTitle(month: month), 'Goal Builder');
+
+      await controller.replace(expense.copyWith(amountPaise: 15000));
+      expect(controller.savingsProgressPercent(month: month), 50);
+      expect(controller.savingsMilestoneTitle(month: month), 'Steady Saver');
+
+      await controller.replace(expense.copyWith(amountPaise: 12500));
+      expect(controller.savingsProgressPercent(month: month), 75);
+      expect(controller.savingsMilestoneTitle(month: month), 'Almost There');
+
+      await controller.replace(expense.copyWith(amountPaise: 10000));
+      expect(controller.savingsProgressPercent(month: month), 100);
+      expect(controller.savingsMilestoneTitle(month: month), 'Goal Achiever');
+
+      await controller.replace(expense.copyWith(amountPaise: 21000));
+      expect(controller.savingsProgressPercent(month: month), 0);
+      expect(controller.savingsMilestoneTitle(month: month), isNull);
+
+      await controller.load();
+      expect(controller.savingsGoalPaise, 10000);
+      await controller.setSavingsGoal(null);
+      expect(controller.savingsGoalPaise, isNull);
+      expect(
+        _TestSecureStorage._values[LocalTransactionRepository.savingsGoalKey],
+        isNull,
+      );
+    },
+  );
+
+  test('invalid stored monthly savings goals are rejected', () async {
+    final repository = LocalTransactionRepository(
+      storage: const _TestSecureStorage(),
+    );
+    for (final value in ['0', '-1', 'not-an-amount', '100000001']) {
+      _TestSecureStorage.setValue(
+        LocalTransactionRepository.savingsGoalKey,
+        value,
+      );
+      await expectLater(repository.readSavingsGoal(), throwsFormatException);
+    }
+    await expectLater(repository.writeSavingsGoal(0), throwsArgumentError);
   });
 
   test(
@@ -616,6 +766,7 @@ void main() {
     for (final failingKey in [
       LocalTransactionRepository.transactionsKey,
       LocalTransactionRepository.budgetsKey,
+      LocalTransactionRepository.savingsGoalKey,
       LocalTransactionRepository.migrationKey,
       LocalProfileRepository.profileKey,
       LocalProfileRepository.lockKey,
@@ -644,6 +795,7 @@ void main() {
         ),
       );
       await controller.setBudget('Other', 200);
+      await controller.setSavingsGoal(10000);
       if (failingKey == LocalProfileRepository.lockKey) {
         _TestSecureStorage.failingWriteKey = failingKey;
       } else {
@@ -664,6 +816,7 @@ void main() {
       await restarted.load();
       expect(restarted.items, isEmpty, reason: failingKey);
       expect(restarted.budgets, isEmpty, reason: failingKey);
+      expect(restarted.savingsGoalPaise, isNull, reason: failingKey);
     }
   });
 
@@ -827,6 +980,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await controller.setSavingsGoal(10000);
     await controller.add(
       const DemoTransaction(
         id: 'one',
@@ -847,6 +1001,11 @@ void main() {
     expect(await profile.read(), isNull);
     expect(await profile.deletionPending(), isFalse);
     expect(controller.items, isEmpty);
+    expect(controller.savingsGoalPaise, isNull);
+    expect(
+      _TestSecureStorage._values[LocalTransactionRepository.savingsGoalKey],
+      isNull,
+    );
     expect(find.text('Register locally'), findsOneWidget);
   });
 }

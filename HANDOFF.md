@@ -8,9 +8,9 @@
 
 **State:** Phase 3 hardening is in progress, while Phase 2 MVP acceptance remains incomplete. The app is for fictional data only and is not production-safe.
 
-**Latest checkpoint:** Storage-read and write failures block access with a retry, and controller writes are serialized. Interrupted deletion uses a persistent marker and supports resuming; lifecycle locking now covers open dialogs in widget simulations. CSV review selections persist, repeated rows are flagged, malformed quotes are rejected, and import reading is bounded. CSV imports now retain an import identifier and provide confirmed undo that removes only imported rows while preserving manual transactions and unrelated edits. Current-month gross expenses and budgets exclude transfers, refunds, and invalid/undated transactions. The calm, data-backed wellbeing experience is now documented as a design target; it is not implemented in full. Flutter analysis and 34 tests passed, and the latest debug APK was rebuilt and rendered on the software-rendered API 36 emulator. Real-device authentication, process interruption, OS snapshots, low storage, and secure deletion remain unverified. No physical-device pilot or independent security assessment has been completed.
+**Latest checkpoint:** Storage-read and write failures block access with a retry, and controller writes are serialized. Interrupted deletion uses a persistent marker and supports resuming; lifecycle locking now covers open dialogs in widget simulations. CSV review selections persist, repeated rows are flagged, malformed quotes are rejected, and import reading is bounded. CSV imports retain import identifiers and support confirmed undo. The dashboard now has a user-set monthly savings target, recorded-data progress, a sage-to-sunshine color shift, and current milestone titles. Progress is based on current-month recorded income minus expenses, not an account balance; it requires an income entry and updates when records change. Flutter analysis and 37 tests passed. The debug APK rebuilt and rendered on the API 36 software-rendered emulator. Real-device authentication, process interruption, OS snapshots, low storage, and secure deletion remain unverified. No physical-device pilot or independent security assessment has been completed.
 
-**Latest emulator check:** The updated green/ivory/gold dashboard rendered on the API 36 `medium_phone` x86_64 emulator with software graphics (`emulator-5554`). This confirms the visual launch, not physical-device behavior, app security, or persistence after restart.
+**Latest emulator check:** The current APK installed and rendered the dashboard and unset-goal prompt on the API 36 `medium_phone` x86_64 emulator with software graphics (`emulator-5554`). The AVD does not have a savings target set; the milestone/color flow is covered by widget tests. This confirms visual launch only, not device persistence, physical-device behavior, or app security.
 
 ## 1. Read first
 
@@ -29,7 +29,7 @@ These files are the persistent handoff; retaining the old chat context or browse
 - Strict local-only financial processing: no app telemetry, advertising, cloud OCR/LLM, online banking connection, remote inference, sync, export, or portable backup.
 - Planned registration uses both email and phone to create one unverified local profile per installation. There is no email/SMS verification, online sign-in, or contact-based recovery. Planned profile updates and account deletion must work locally.
 - Priorities such as need/want are separate from spending categories and one-time/recurring context. The precise distinction between need and necessity remains open.
-- Desired product feel: **Sunshine + Warm Ivory + Gentle Sage**, rounded cards, personable non-presumptive greetings, calm language, and a data-backed “Your financial wellbeing” section. Progress must never be invented; animations respect reduced-motion settings; avoid shame, streaks, and pressure notifications. This is a target, not a statement that all behaviors exist in the demo.
+- Desired product feel: **Sunshine + Warm Ivory + Gentle Sage**, rounded cards, personable non-presumptive greetings, calm language, and a data-backed “Your financial wellbeing” section. The monthly goal widget and current milestone labels are implemented; broader guidance, greeting personalization, and animation remain future work. Never invent progress; respect reduced-motion settings; avoid shame, streaks, and pressure notifications.
 - Use fictional data only in the current demos. Secure-storage and authentication hooks exist but are not security-verified.
 - Proceed independently; update documentation and commit and push coherent checkpoints.
 - Android build and emulator navigation have been verified; physical-device and security validation remain outstanding.
@@ -114,7 +114,7 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-Result at the latest checkpoint: analysis reported no issues and 34 tests passed. The latest debug APK built and rendered on the API 36 emulator. Automated tests use fake storage and authentication and do **not** establish device privacy/security or full workflow correctness.
+Result at the latest checkpoint: analysis reported no issues and 37 tests passed. The latest debug APK built and rendered on the API 36 emulator. Automated tests use fake storage and authentication and do **not** establish device privacy/security or full workflow correctness.
 
 Prior browser checks exercised profile flows, expenses, filters, sample import corrections, cancellation, local CSV reading, repeated-import warnings, invalid-row blocking, and mobile-width overflow/navigation. Browser checks were performed interactively; they are not a persisted automated browser suite.
 
@@ -184,8 +184,8 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 ## 9. Phase status: Phase 2 incomplete; Phase 3 in progress
 
 1. [x] Project-local Android SDK, licenses, build tools, platform tools, and NDK installed; debug APK built and navigation observed on API 35 emulator.
-2. [~] Phase 2 demo foundations now preserve import classifications and provenance, support confirmed import undo, show current-month gross expenses, serialize controller changes, and support retry after interrupted deletion. Account mapping, linked refunds and transfers, and other acceptance criteria remain incomplete.
-3. [~] Phase 3 includes simulated read/write failure, overlapping write, deletion recovery, and lifecycle-lock tests; 34 Flutter tests and analysis pass.
+2. [~] Phase 2 demo foundations now preserve import classifications and provenance, support confirmed import undo, show current-month gross expenses, and support a user-set monthly savings goal with data-based progress and milestone titles. Account mapping, linked refunds and transfers, complete reconciliation, and other acceptance criteria remain incomplete.
+3. [~] Phase 3 includes simulated read/write failure, overlapping write, deletion recovery, and lifecycle-lock tests; 37 Flutter tests and analysis pass.
 4. [ ] Verify write failures, deletion interruption, lifecycle authentication, and OS snapshot protection on actual Android devices; improve any resulting findings.
 5. [ ] Complete independent security assessment, migration, permissions/network/backup, accessibility, performance, low-storage, and release checks.
 6. [ ] Complete fictional-data pilot on the approved emulator and an agreed physical Android device.

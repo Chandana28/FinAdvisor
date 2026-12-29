@@ -74,7 +74,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [x] Exact paise conversion and fiction-only manual expense review implemented in the demo.
 - [~] CSV review/import: reviewed classifications persist, repeated rows are flagged, and imports have provenance plus confirmed undo; mapping and full reconciliation remain open.
 - [~] Deterministic classification and duplicate warnings exist; transfer reconciliation is incomplete.
-- [~] Dashboard and budgets use current-month gross expenses; transfers and unlinked refunds are excluded. Full reconciliation remains open.
+- [~] Dashboard and budgets use current-month gross expenses; transfers and unlinked refunds are excluded. A user-set monthly savings goal now drives recorded-data progress color and milestone titles; full reconciliation remains open.
 - [~] Account deletion supports interruption recovery in simulated storage tests; device and secure-erasure verification remain open.
 
 ### Phase 3: Hardening and pilot
@@ -113,7 +113,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis and 34 tests passed on 29 December 2026. The current debug APK installed and rendered the updated dashboard palette on an API 36 emulator using software graphics. This is visual-launch evidence only; physical-device, persistence, and security validation remain open. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+Flutter analysis and 37 tests passed on 29 December 2026. The current debug APK installed and rendered the dashboard, including its unset savings-goal prompt, on an API 36 emulator using software graphics. Widget tests cover goal setup, calculated milestones, and the changing card color; physical-device, persistence, and security validation remain open. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 

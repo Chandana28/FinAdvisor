@@ -12,6 +12,7 @@ const _forest = Color(0xff174b3a);
 const _ivory = Color(0xfffbf8ef);
 const _freshGreen = Color(0xff247b55);
 const _sunshine = Color(0xfff2bd4b);
+const _sageSurface = Color(0xffe5eee4);
 
 void main() => runApp(const FinAdvisorApp(checkAppLock: true));
 
@@ -692,6 +693,62 @@ class _PlanPageState extends State<PlanPage> {
     await _runDataChange(context, () => controller.setBudget(category, paise));
   }
 
+  Future<void> setSavingsGoal(MvpController controller) async {
+    final currentGoal = controller.savingsGoalPaise;
+    var amount = currentGoal == null
+        ? ''
+        : '${currentGoal ~/ 100}.${(currentGoal % 100).toString().padLeft(2, '0')}';
+    final result = await showDialog<({String amount, bool remove})>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Monthly savings goal'),
+        content: TextFormField(
+          key: const ValueKey('savings-goal-input'),
+          initialValue: amount,
+          onChanged: (value) => amount = value,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Target (INR)'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          if (currentGoal != null)
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(context, (amount: '', remove: true)),
+              child: const Text('Remove goal'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, (
+              amount: amount,
+              remove: false,
+            )),
+            child: const Text('Save goal'),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result.remove) {
+      await _runDataChange(context, () => controller.setSavingsGoal(null));
+      return;
+    }
+    final paise = DemoTransaction.parseAmountPaise(result.amount);
+    if (paise == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enter a monthly savings goal from 0.01 to 1000000.00 INR.',
+          ),
+        ),
+      );
+      return;
+    }
+    await _runDataChange(context, () => controller.setSavingsGoal(paise));
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = FinAdvisorScope.of(context);
@@ -718,6 +775,23 @@ class _PlanPageState extends State<PlanPage> {
           'Current month: gross expenses only. Transfers and unlinked refunds are excluded.',
         ),
         const SizedBox(height: 16),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.savings_outlined, color: _freshGreen),
+            title: const Text('Monthly savings goal'),
+            subtitle: Text(
+              controller.savingsGoalPaise == null
+                  ? 'Not set'
+                  : '${formatPaise(controller.savingsGoalPaise!)} target',
+            ),
+            trailing: TextButton(
+              onPressed: () => setSavingsGoal(controller),
+              child: Text(
+                controller.savingsGoalPaise == null ? 'Set goal' : 'Edit',
+              ),
+            ),
+          ),
+        ),
         for (final category in categories)
           Card(
             child: ListTile(
@@ -1147,6 +1221,14 @@ String formatPaise(int paise) {
   return '₹$rupees.${remainder.toString().padLeft(2, '0')}';
 }
 
+String formatSignedPaise(int paise) =>
+    paise < 0 ? '− ${formatPaise(-paise)}' : formatPaise(paise);
+
+Color _savingsGoalCardColor(int? progress) {
+  final normalized = (progress ?? 0).clamp(0, 100).toDouble() / 100;
+  return Color.lerp(_sageSurface, _sunshine, normalized)!;
+}
+
 class OverviewPage extends StatelessWidget {
   const OverviewPage({super.key});
 
@@ -1160,6 +1242,9 @@ class OverviewPage extends StatelessWidget {
     final want = controller.expenseForPriority('Want', month: month);
     final income = controller.totalForType('Income', month: month);
     final net = income - expense;
+    final savingsGoal = controller.savingsGoalPaise;
+    final savingsProgress = controller.savingsProgressPercent(month: month);
+    final savingsTitle = controller.savingsMilestoneTitle(month: month);
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -1219,6 +1304,66 @@ class OverviewPage extends StatelessWidget {
                   'Exact paise; local and fictional',
                   style: TextStyle(color: Colors.white70),
                 ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text('Your financial wellbeing', style: theme.textTheme.titleLarge),
+        Card(
+          key: const ValueKey('wellbeing-goal-card'),
+          color: _savingsGoalCardColor(savingsProgress),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (savingsGoal == null)
+                  const Text(
+                    'Set a monthly savings goal in Plan to see progress from the income and expenses recorded here.',
+                  )
+                else if (income == 0)
+                  Text(
+                    'Your monthly target is ${formatPaise(savingsGoal)}. '
+                    'Add recorded income for this month to estimate progress.',
+                  )
+                else ...[
+                  Row(
+                    children: [
+                      Icon(
+                        savingsTitle == 'Goal Achiever'
+                            ? Icons.emoji_events_outlined
+                            : Icons.savings_outlined,
+                        color: _forest,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        savingsTitle ?? 'Monthly goal progress',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${formatPaise(net > 0 ? net : 0)} of '
+                    '${formatPaise(savingsGoal)} recorded net toward this month’s goal',
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    label: '$savingsProgress% of monthly savings goal',
+                    child: LinearProgressIndicator(
+                      value: savingsProgress! / 100,
+                      color: _freshGreen,
+                      backgroundColor: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Recorded net this month: ${formatSignedPaise(net)}. '
+                    'Estimate from entries in this app, not an account balance. '
+                    'Milestone title updates when records change.',
+                  ),
+                ],
               ],
             ),
           ),

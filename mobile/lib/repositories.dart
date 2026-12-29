@@ -58,6 +58,7 @@ class LocalTransactionRepository {
 
   static const transactionsKey = 'finadvisor_demo_transactions';
   static const budgetsKey = 'finadvisor_demo_budgets';
+  static const savingsGoalKey = 'finadvisor_demo_monthly_savings_goal';
   static const migrationKey = 'finadvisor_data_schema';
   final FlutterSecureStorage storage;
 
@@ -112,9 +113,35 @@ class LocalTransactionRepository {
     await storage.write(key: budgetsKey, value: jsonEncode(budgets));
   }
 
+  Future<int?> readSavingsGoal() async {
+    final stored = await storage.read(key: savingsGoalKey);
+    if (stored == null) return null;
+    final goal = int.tryParse(stored);
+    if (goal == null || goal <= 0 || goal > 100000000) {
+      throw const FormatException('Invalid monthly savings goal');
+    }
+    return goal;
+  }
+
+  Future<void> writeSavingsGoal(int? amountPaise) async {
+    if (amountPaise == null) {
+      await storage.delete(key: savingsGoalKey);
+      return;
+    }
+    if (amountPaise <= 0 || amountPaise > 100000000) {
+      throw ArgumentError.value(
+        amountPaise,
+        'amountPaise',
+        'must be between 1 and 100000000',
+      );
+    }
+    await storage.write(key: savingsGoalKey, value: amountPaise.toString());
+  }
+
   Future<void> deleteAll() async {
     await storage.delete(key: transactionsKey);
     await storage.delete(key: budgetsKey);
+    await storage.delete(key: savingsGoalKey);
     await storage.delete(key: migrationKey);
   }
 }
@@ -126,6 +153,7 @@ class MvpController extends ChangeNotifier {
   final LocalTransactionRepository transactions;
   List<DemoTransaction> items = [];
   Map<String, int> budgets = {};
+  int? savingsGoalPaise;
   bool loaded = false;
   bool writeFailed = false;
   bool deleting = false;
@@ -141,8 +169,10 @@ class MvpController extends ChangeNotifier {
     loaded = false;
     final loadedItems = await transactions.readAll();
     final loadedBudgets = await transactions.readBudgets();
+    final loadedSavingsGoal = await transactions.readSavingsGoal();
     items = loadedItems;
     budgets = loadedBudgets;
+    savingsGoalPaise = loadedSavingsGoal;
     loaded = true;
     writeFailed = false;
     notifyListeners();
@@ -239,6 +269,11 @@ class MvpController extends ChangeNotifier {
     budgets = updated;
   });
 
+  Future<void> setSavingsGoal(int? amountPaise) => _mutate(() async {
+    await transactions.writeSavingsGoal(amountPaise);
+    savingsGoalPaise = amountPaise;
+  });
+
   Future<void> _finishDeletion(LocalProfileRepository profile) async {
     await transactions.deleteAll();
     await profile.delete();
@@ -246,6 +281,7 @@ class MvpController extends ChangeNotifier {
     await profile.clearDeletionPending();
     items = [];
     budgets = {};
+    savingsGoalPaise = null;
   }
 
   Future<void> deleteAllData(LocalProfileRepository profile) {
@@ -294,6 +330,28 @@ class MvpController extends ChangeNotifier {
       itemsForMonth(month ?? DateTime.now())
           .where((item) => item.type == type)
           .fold(0, (sum, item) => sum + item.amountPaise);
+
+  int recordedNetSavings({DateTime? month}) =>
+      totalForType('Income', month: month) -
+      totalForType('Expense', month: month);
+
+  int? savingsProgressPercent({DateTime? month}) {
+    final goal = savingsGoalPaise;
+    if (goal == null || totalForType('Income', month: month) == 0) return null;
+    final recordedNet = recordedNetSavings(month: month);
+    final progressPaise = recordedNet > 0 ? recordedNet : 0;
+    if (progressPaise >= goal) return 100;
+    return (progressPaise * 100) ~/ goal;
+  }
+
+  String? savingsMilestoneTitle({DateTime? month}) {
+    final progress = savingsProgressPercent(month: month);
+    if (progress == null || progress < 25) return null;
+    if (progress >= 100) return 'Goal Achiever';
+    if (progress >= 75) return 'Almost There';
+    if (progress >= 50) return 'Steady Saver';
+    return 'Goal Builder';
+  }
 
   int expenseForCategory(String category, {DateTime? month}) =>
       itemsForMonth(month ?? DateTime.now())
