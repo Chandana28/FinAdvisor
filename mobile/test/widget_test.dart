@@ -39,14 +39,14 @@ void main() {
     expect(find.text('₹0.00'), findsWidgets);
   });
 
-  testWidgets('uses the requested brand color palette', (tester) async {
+  testWidgets('uses the warm, optimistic brand color palette', (tester) async {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     final theme = Theme.of(tester.element(find.text('Good morning, Alex')));
-    expect(theme.colorScheme.primary, const Color(0xff063154));
-    expect(theme.colorScheme.surface, const Color(0xfff7f6f2));
-    expect(theme.colorScheme.secondary, const Color(0xff2f9d94));
-    expect(theme.colorScheme.tertiary, const Color(0xff025f67));
+    expect(theme.colorScheme.primary, const Color(0xff174b3a));
+    expect(theme.colorScheme.surface, const Color(0xfffbf8ef));
+    expect(theme.colorScheme.secondary, const Color(0xff247b55));
+    expect(theme.colorScheme.tertiary, const Color(0xfff2bd4b));
   });
 
   testWidgets('navigates between the demo screens', (tester) async {

@@ -8,10 +8,10 @@ export 'repositories.dart';
 import 'models.dart';
 import 'repositories.dart';
 
-const _navy = Color(0xff063154);
-const _cream = Color(0xfff7f6f2);
-const _teal = Color(0xff2f9d94);
-const _deepTeal = Color(0xff025f67);
+const _forest = Color(0xff174b3a);
+const _ivory = Color(0xfffbf8ef);
+const _freshGreen = Color(0xff247b55);
+const _sunshine = Color(0xfff2bd4b);
 
 void main() => runApp(const FinAdvisorApp(checkAppLock: true));
 
@@ -299,18 +299,22 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
         title: 'FinAdvisor',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
-          scaffoldBackgroundColor: _cream,
-          colorScheme: ColorScheme.fromSeed(seedColor: _navy, surface: _cream)
+          scaffoldBackgroundColor: _ivory,
+          colorScheme: ColorScheme.fromSeed(seedColor: _forest, surface: _ivory)
               .copyWith(
-                primary: _navy,
+                primary: _forest,
                 onPrimary: Colors.white,
-                secondary: _teal,
-                onSecondary: _navy,
-                tertiary: _deepTeal,
-                onTertiary: Colors.white,
-                surface: _cream,
-                onSurface: _navy,
+                secondary: _freshGreen,
+                onSecondary: Colors.white,
+                tertiary: _sunshine,
+                onTertiary: _forest,
+                surface: _ivory,
+                onSurface: _forest,
               ),
+          floatingActionButtonTheme: const FloatingActionButtonThemeData(
+            backgroundColor: _freshGreen,
+            foregroundColor: Colors.white,
+          ),
           useMaterial3: true,
         ),
         home: DemoHome(
@@ -1103,7 +1107,7 @@ class _DemoHomeState extends State<DemoHome> {
         children: [
           Container(
             width: double.infinity,
-            color: _teal,
+            color: _freshGreen,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: const Text(
               'Fictional data only. Stored locally. No network sync.',
@@ -1170,15 +1174,21 @@ class OverviewPage extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         Card(
-          color: _navy,
+          color: _forest,
           child: Padding(
             padding: const EdgeInsets.all(22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Monthly gross expenses',
-                  style: TextStyle(color: Colors.white70),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Monthly gross expenses',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                    Icon(Icons.wb_sunny_outlined, color: _sunshine),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -1191,7 +1201,9 @@ class OverviewPage extends StatelessWidget {
                 const SizedBox(height: 18),
                 Text(
                   'Income minus expenses',
-                  style: theme.textTheme.titleLarge,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                  ),
                 ),
                 Card(
                   child: ListTile(
