@@ -2,6 +2,8 @@
 
 This Android-first Flutter project contains a fictional MVP demo for profile, manual transaction, secure-storage, and CSV import flows. Do not enter real personal or financial data. The encrypted financial database, app-lock policy, migration strategy, independent security assessment, real statement adapters, and production financial calculations are not implemented.
 
+The app theme uses navy `#063154`, cream `#F7F6F2`, teal `#2F9D94`, and deep teal `#025F67`.
+
 The project was scaffolded with Flutter 3.50.4. The workspace-local SDK is in `..\.tools\flutter`. To run checks from this directory, configure the local Flutter SDK and package cache for your shell, then run `flutter pub get`, `flutter analyze`, and `flutter test`. Android builds also need an Android SDK, accepted SDK licenses, and a device or emulator. Flutter 3.50's generated template uses the standalone `material_ui` package; this app follows that pattern.
 
 The app's Android manifests do not request the network permission and the main application manifest disables Android backup. The Flutter debug/profile templates' network permissions were removed; this can limit debugging and hot reload. These settings are not a security certification, and the final merged manifest and platform behavior must be verified before release.

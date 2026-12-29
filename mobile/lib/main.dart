@@ -8,6 +8,11 @@ export 'repositories.dart';
 import 'models.dart';
 import 'repositories.dart';
 
+const _navy = Color(0xff063154);
+const _cream = Color(0xfff7f6f2);
+const _teal = Color(0xff2f9d94);
+const _deepTeal = Color(0xff025f67);
+
 void main() => runApp(const FinAdvisorApp(checkAppLock: true));
 
 class FinAdvisorScope extends InheritedNotifier<MvpController> {
@@ -294,10 +299,18 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
         title: 'FinAdvisor',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xff285a46),
-            surface: const Color(0xfff8faf8),
-          ),
+          scaffoldBackgroundColor: _cream,
+          colorScheme: ColorScheme.fromSeed(seedColor: _navy, surface: _cream)
+              .copyWith(
+                primary: _navy,
+                onPrimary: Colors.white,
+                secondary: _teal,
+                onSecondary: _navy,
+                tertiary: _deepTeal,
+                onTertiary: Colors.white,
+                surface: _cream,
+                onSurface: _navy,
+              ),
           useMaterial3: true,
         ),
         home: DemoHome(
@@ -1090,11 +1103,12 @@ class _DemoHomeState extends State<DemoHome> {
         children: [
           Container(
             width: double.infinity,
-            color: const Color(0xffe6f0e5),
+            color: _teal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: const Text(
               'Fictional data only. Stored locally. No network sync.',
               textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white),
             ),
           ),
           Expanded(child: pages[selectedPage]),
@@ -1156,7 +1170,7 @@ class OverviewPage extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         Card(
-          color: const Color(0xff285a46),
+          color: _navy,
           child: Padding(
             padding: const EdgeInsets.all(22),
             child: Column(
