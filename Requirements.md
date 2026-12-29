@@ -20,8 +20,9 @@
 - **Flutter foundation checked:** An Android Flutter project now contains overview, activity, plan, and profile demo screens. Dependency restoration, clean analysis, widget tests, APK build, merged-permission inspection, and emulator navigation all passed on 28 December 2026.
 - **Phase 2 MVP build: incomplete.** Fictional profile, transaction, import, dashboard, budget, and deletion demo foundations exist, but required correctness, recovery, security, and acceptance gates are not met.
 - **Phase 3 hardening and pilot: approved.** Scope includes security baseline and threat model, permissions/network/backup/release verification, migration and secure-state failure tests, accessibility/usability/performance/low-storage validation, and a fictional local-only pilot on the API 35 emulator plus one agreed physical Android device.
-- **Phase 3 hardening:** Storage-read/write failures now block access with retry, controller changes are serialized, interrupted deletion can resume, and lifecycle locking covers dialogs in widget simulations. CSV review choices, import provenance/undo, and current-month gross totals were corrected. Flutter analysis and 33 tests pass. Real-device authentication, process interruption, low storage, OS snapshots, and secure deletion remain unverified.
-- **Latest Android check:** The updated APK installed and launched on a read-only API 36 emulator. Navigation and a fictional `125.50` entry were displayed; the subsequent restart/persistence check was interrupted and is not confirmed for this build.
+- **Phase 3 hardening:** Storage-read/write failures now block access with retry, controller changes are serialized, interrupted deletion can resume, and lifecycle locking covers dialogs in widget simulations. CSV review choices, import provenance/undo, and current-month gross totals were corrected. Flutter analysis and 34 tests pass. Real-device authentication, process interruption, low storage, OS snapshots, and secure deletion remain unverified.
+- **Experience direction recorded:** A calm, personable, progress-focused experience is now a product requirement. The requested wellbeing section, data-backed progress states, supportive language, and accessible motion are design targets, not claims about the current demo.
+- **Latest Android check:** The current green/ivory/gold APK installed and rendered the overview on the API 36 `medium_phone` x86_64 emulator using software graphics. This confirms a visual launch only; physical-device behavior and security remain unverified.
 - **Phase 3 emulator baseline:** The hardening APK installed and launched on API 35; Overview, Activity, Plan, and Profile controls were visible, persisted totals loaded, and the crash buffer remained empty.
 - **Android build completed:** API 35/36 platforms, build tools 35/36, platform tools, and NDK 28.2.13676358 are installed under `.tools`. A debug APK was built successfully and inspected for package identity, SDK levels, native ABIs, and declared permissions.
 - **Android emulator launch completed:** A medium-phone API 35 emulator booted successfully, the debug APK installed and launched, and Home, Activity, Plan, and Profile rendered during manual emulator navigation. No crash was recorded. Phase 2 implementation also uses secure-state storage and app-lock controls; independent hardening remains Phase 3.
@@ -46,6 +47,18 @@
 Help individuals understand their spending, identify practical ways to improve it, and track progress without sending their financial information to a server. The app should work offline and make it easy to review and correct imported data.
 
 The initial product is a **personal budgeting and spending-coaching tool**, not a bank, investment platform, tax adviser, or substitute for a licensed financial adviser. It must not move money or recommend specific investments.
+
+### Experience direction
+
+The desired outcome is for people to leave thinking, **“I understand my money better, and I know what to do next.”** Design for trust, clarity, and a sense of progress rather than pressure to spend less or return every day.
+
+- Use a warm visual language: **Sunshine + Warm Ivory + Gentle Sage**, rounded cards, and friendly, restrained illustrations. Keep text and controls readable with sufficient contrast; do not rely on color alone.
+- Make the greeting feel personal but not presumptive. A gentle line such as “A little clarity for your money today” may accompany the greeting. Use a display name only when the user has chosen to provide one.
+- Keep financial information accurate and emotionally calm. Show negative balances and unfavorable results honestly, using neutral/supportive presentation and clear context rather than alarming colors, blame, or shame.
+- Include a **Your financial wellbeing** area focused on understanding and useful next steps, not an unexplained score or judgment. Any progress claim must be calculated from actual, sufficiently complete user data and show its period, basis, and relevant limitations. Omit it when the data cannot support it; never render sample percentages, progress, savings, or goals as the user's facts.
+- A categorization-coverage message may use reviewed versus eligible transactions as its explicit basis. A savings-goal message may appear only after the user creates a goal and available data supports the displayed progress. The MVP has no savings-goal feature yet.
+- Keep the experience gently alive with brief sunrise-style artwork and subtle transitions. Respect reduced-motion settings, avoid delaying or blocking tasks, and make any celebration for a verified user goal small, optional, and non-repeating.
+- Avoid guilt-inducing language, streaks, pressure loops, aggressive warnings, and excessive notifications. Notifications remain disabled by default and optional.
 
 ## 2. Goals and success measures
 
@@ -180,6 +193,10 @@ Retain the original signed amount and currency, transaction date, source/import 
 
 - Show monthly income, expenses, net cash flow, category breakdown, need/want distribution, and changes over time. Clearly state the period, included accounts, and whether values are incomplete.
 - Show pending or uncertain entries separately where supported. Refunds reduce spending only when appropriately identified; avoid including transfers in spending or income.
+- Provide a **Your financial wellbeing** section that helps the user understand coverage, review progress, and choose a practical next step. Explain each measure in plain language; do not imply that a score is a diagnosis of financial health.
+- Display positive progress only when it is reproducible from the user's actual data and settings. State the time period, numerator/denominator or goal basis, and meaningful gaps in coverage. If there is not enough reliable data, omit the claim or clearly explain what is missing. Do not show illustrative example values as personal progress.
+- A savings-goal progress message is conditional on a user-defined goal and sufficiently complete, relevant records. Do not infer a goal, savings capacity, or projected outcome from incomplete data; make no guarantees.
+- Use supportive, nonjudgmental wording for all outcomes, including negative balances or budget overruns. Preserve exact values and explain what they represent; color must not be the only indication of status.
 - Provide searchable and filterable transaction history by period, category, account, merchant, type, priority, and review status.
 - Allow users to set optional overall and category budgets and view progress. Define budget periods, carryover behavior, and treatment of refunds; the MVP can omit carryover if stated.
 - Generate local, rule-based suggestions such as unusually high discretionary spending or a category exceeding a user-set budget. Show the period, calculation, relevant data, and assumptions; distinguish observations from recommendations. Allow dismissal, adjustment, and opting out.
@@ -221,6 +238,7 @@ Represent account transfers and credit-card payments as linked records where bot
 - **Reliability:** Changes and imports must be atomic or recoverable after interruption. Preserve confirmed data across app upgrades; test migrations and low-storage conditions.
 - **Performance:** Agree device classes, dataset sizes, timing thresholds, storage and battery budgets before release. Large or unsupported files must fail with actionable messages instead of exhausting resources.
 - **Accessibility:** Support platform accessibility features, screen readers, scalable text, sufficient contrast, and non-color-only cues; test key workflows.
+- **Motion and emotional usability:** Respect the platform's reduced-motion preference, keep transitions short and non-blocking, and ensure decorative animation is not announced as data. Evaluate whether people feel calmer and more informed, not pressured or judged.
 - **Transparency:** Clearly show what is supported, assumptions behind insights, data location, and sources of uncertainty.
 - **Compatibility:** Define OS support, local encryption/key behavior, and testing matrix per platform; verify offline availability of every chosen library and model.
 - **Maintainability:** Separate import adapters, normalization, classification, calculations, storage, and UI so formats can be updated and tested independently.

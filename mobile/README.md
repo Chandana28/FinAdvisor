@@ -2,7 +2,9 @@
 
 This Android-first Flutter project contains a fictional MVP demo for profile, manual transaction, secure-storage, and CSV import flows. Do not enter real personal or financial data. The encrypted financial database, app-lock policy, migration strategy, independent security assessment, real statement adapters, and production financial calculations are not implemented.
 
-The app theme uses optimistic forest green `#174B3A`, warm ivory `#FBF8EF`, fresh green `#247B55`, and sunshine gold `#F2BD4B`.
+The current app theme uses forest green `#174B3A`, warm ivory `#FBF8EF`, fresh green `#247B55`, and sunshine gold `#F2BD4B`. The intended direction is **Sunshine + Warm Ivory + Gentle Sage** with rounded cards and friendly, restrained illustrations; the current palette is an iteration, not the final design.
+
+The planned experience includes a warm, non-presumptive greeting, calm explanations, and a **Your financial wellbeing** section. Any progress or savings-goal statement must be based on actual, adequately complete user data; those progress features and the sunrise/goal animations are not yet implemented. Avoid shame, daily streaks, and pressure notifications, and respect reduced-motion preferences.
 
 The project was scaffolded with Flutter 3.50.4. The workspace-local SDK is in `..\.tools\flutter`. To run checks from this directory, configure the local Flutter SDK and package cache for your shell, then run `flutter pub get`, `flutter analyze`, and `flutter test`. Android builds also need an Android SDK, accepted SDK licenses, and a device or emulator. Flutter 3.50's generated template uses the standalone `material_ui` package; this app follows that pattern.
 
@@ -36,7 +38,7 @@ Phase 2 is incomplete. Import review selections persist, repeated rows are flagg
 
 Phase 3 is approved and in progress. Planned validation covers the security baseline and threat model, permissions/network/backup/release behavior, migration and secure-state failures, exact arithmetic, accessibility/usability/performance/low-storage tests, and a fictional local-only pilot on the API 35 emulator plus one agreed physical Android device.
 
-On 29 December 2026, storage-read/write failures were changed to block access with retry, transaction changes were serialized, deletion recovery was added, and lifecycle locking was tested with simulated authentication. CSV reading is bounded and malformed quoting is rejected. CSV imports now have import identifiers and confirmed undo in the Activity screen. Analysis and 33 tests passed, and the debug APK rebuilt successfully. Tests use fake storage and authentication: actual Android process interruption, app-switch snapshots, lock behavior, low storage, and secure deletion remain unverified.
+On 29 December 2026, storage-read/write failures were changed to block access with retry, transaction changes were serialized, deletion recovery was added, and lifecycle locking was tested with simulated authentication. CSV reading is bounded and malformed quoting is rejected. CSV imports now have import identifiers and confirmed undo in the Activity screen. Analysis and 34 tests passed, and the latest debug APK rendered the dashboard on the software-rendered API 36 emulator. Tests use fake storage and authentication: actual Android process interruption, app-switch snapshots, lock behavior, low storage, and secure deletion remain unverified.
 
 The updated debug APK installed and launched on a read-only API 36 emulator. Navigation and a fictional `125.50` entry were displayed; the subsequent restart/persistence check was interrupted and remains unverified for this build.
 

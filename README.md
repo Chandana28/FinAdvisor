@@ -10,6 +10,10 @@ Repository: [Chandana28/FinAdvisor](https://github.com/Chandana28/FinAdvisor) (p
 
 Do not use real personal or financial data. The browser prototype and Flutter UI are demos, not secure financial applications. No license to reuse this project is specified.
 
+## Experience direction
+
+FinAdvisor should help people feel, “I understand my money better, and I know what to do next.” The target is **Sunshine + Warm Ivory + Gentle Sage**, friendly personal greetings, calm and accurate financial language, and a **Your financial wellbeing** section with progress only when real user data supports it. Gentle motion should respect reduced-motion preferences; no guilt, daily streaks, or pressure notifications. These are product requirements, not all implemented demo features; see [Requirements.md](Requirements.md).
+
 ## Review the UI
 
 Open [the browser prototype](prototype/index.html) in a modern browser. No installation or server is required. Register with its prefilled fictional details, navigate the screens, add a demo expense, edit/delete the demo profile, and review sample imports.
@@ -109,7 +113,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis and 33 tests passed on 29 December 2026, and the latest provenance/undo code built successfully as a debug APK. The previous APK launched on a read-only API 36 emulator and displayed navigation and a fictional transaction entry; its restart check was interrupted. The latest APK still needs emulator or physical-device validation. Earlier emulator checks covered selected persistence flows, not a full workflow or security assessment. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+Flutter analysis and 34 tests passed on 29 December 2026. The current debug APK installed and rendered the updated dashboard palette on an API 36 emulator using software graphics. This is visual-launch evidence only; physical-device, persistence, and security validation remain open. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 
