@@ -4,6 +4,18 @@ This Android-first Flutter project contains a fictional MVP demo for profile, ma
 
 The Flutter app uses a black `#000000` background with navy `#142D4E` surfaces, blue `#2563EB` actions, and white `#FFFFFF` text and highlights. The summary card blends navy into blue. Rounded cards and restrained styling use the reference as broad visual direction without copying its specific layout or artwork.
 
+## Android test installer
+
+The local universal debug APK is `build\app\outputs\flutter-apk\app-debug.apk` (package `com.example.finadvisor`, version `1.0.0`, build code `4005`). It includes `arm64-v8a`, `armeabi-v7a`, and `x86_64`; minimum Android API is 24 and target API is 36. The APK is about 162 MiB and is signed with the local debug key. It is for fictional-data testing only, not production distribution. No physical phone was connected or tested for this build.
+
+To install over USB, enable USB debugging on the phone, connect it, approve the computer prompt on the phone, then run this from the repository root:
+
+```powershell
+.\.tools\android-sdk\platform-tools\adb.exe install -r .\mobile\build\app\outputs\flutter-apk\app-debug.apk
+```
+
+Alternatively, copy the APK to the phone and open it with the Files app. Android may ask you to allow that source to install apps; grant it only if you trust the APK, and turn the permission off afterward. Existing installs signed with a different key cannot be updated in place. Do not uninstall or clear app data if you need to preserve local test data. Create a fresh installer after source changes with `flutter build apk --debug --no-pub` from `mobile`.
+
 The dashboard includes a user-set monthly savings target and shows a current progress estimate and milestone title when current-month income is recorded. Estimates use only this app's dated income/expense entries, exclude transfers/refunds, and are not an account balance; incomplete records may make them inaccurate. A blue progress bar and milestone text communicate progress without relying on color alone. Broader wellbeing guidance, greeting personalization, and goal animations remain unimplemented; avoid shame, daily streaks, and pressure notifications, and respect reduced-motion preferences.
 
 The project was scaffolded with Flutter 3.50.4. The workspace-local SDK is in `..\.tools\flutter`. To run checks from this directory, configure the local Flutter SDK and package cache for your shell, then run `flutter pub get`, `flutter analyze`, and `flutter test`. Android builds also need an Android SDK, accepted SDK licenses, and a device or emulator. Flutter 3.50's generated template uses the standalone `material_ui` package; this app follows that pattern.

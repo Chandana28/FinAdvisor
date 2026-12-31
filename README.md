@@ -113,7 +113,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis is clean, 40 tests pass, and the debug APK builds. On an API 36 emulator, Android reported the activity's `SECURE` flag, direct screenshots were blank, and recent-apps showed no app content; the accessibility hierarchy remained present. The APK declares `allowBackup=false` and no INTERNET permission. These checks do not verify physical devices, backup/restore behavior, low storage, secure deletion, or production security. For local Flutter commands and evidence, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+Flutter analysis is clean and 40 tests pass. A universal debug installer (build code 4005) was generated for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed and intended only for fictional-data testing. It has not been installed on a physical phone. On an API 36 emulator, Android reported the activity's `SECURE` flag, direct screenshots were blank, and recent-apps showed no app content; the accessibility hierarchy remained present. For APK installation steps and validation limits, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 
