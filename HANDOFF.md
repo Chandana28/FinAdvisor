@@ -1,6 +1,6 @@
 # FinAdvisor: restart handoff
 
-**Checkpoint date:** 29 December 2026
+**Checkpoint date:** 31 December 2026
 
 **Repository:** <https://github.com/Chandana28/FinAdvisor> (public)
 
@@ -8,9 +8,9 @@
 
 **State:** Phase 3 hardening is in progress, while Phase 2 MVP acceptance remains incomplete. The app is for fictional data only and is not production-safe.
 
-**Latest checkpoint:** Storage-read and write failures block access with a retry, and controller writes are serialized. Interrupted deletion uses a persistent marker and supports resuming; lifecycle locking now covers open dialogs in widget simulations. CSV review selections persist, repeated rows are flagged, malformed quotes are rejected, and import reading is bounded. CSV imports retain import identifiers, support confirmed undo, and now allow reviewable mapping of date, description, and positive INR amount columns in suitable CSVs. The dashboard has a user-set monthly savings target, recorded-data progress, a sage-to-sunshine color shift, and current milestone titles. Progress is based on current-month recorded income minus expenses, not an account balance; it requires an income entry and updates when records change. Flutter analysis is clean, 40 tests pass, and the updated debug APK builds successfully. The new mapping flow has not been emulator-tested; the prior APK rendered on the API 36 software-rendered emulator. Real-device authentication, process interruption, OS snapshots, low storage, and secure deletion remain unverified. No physical-device pilot or independent security assessment has been completed.
+**Latest checkpoint:** Storage-read and write failures block access with a retry, and controller writes are serialized. Interrupted deletion uses a persistent marker and supports resuming; lifecycle locking covers dialogs in widget simulations. CSV imports support reviewable mapping of date, description, and positive INR amount columns. The dashboard has a user-set monthly savings target and data-based progress. Android `MainActivity` sets `FLAG_SECURE` before Flutter starts. Analysis is clean, 40 tests pass, and the APK builds. On the API 36 software-rendered emulator, the activity window reported `SECURE`, a direct screenshot was blank, the recent-app card showed no app content, and the UI hierarchy remained available to accessibility services. The merged APK declares `allowBackup=false` and has no INTERNET permission; emulator behavior does not establish physical-device backup behavior. Physical-device authentication, backup/restore, process interruption, low storage, secure deletion, and accessibility/usability impact remain unverified. No independent security assessment has been completed.
 
-**Latest emulator check:** The current APK installed and rendered the dashboard and unset-goal prompt on the API 36 `medium_phone` x86_64 emulator with software graphics (`emulator-5554`). The AVD does not have a savings target set; the milestone/color flow is covered by widget tests. This confirms visual launch only, not device persistence, physical-device behavior, or app security.
+**Latest emulator check:** The debug APK with `FLAG_SECURE` installed and launched on the API 36 `medium_phone` x86_64 emulator with software graphics (`emulator-5554`). The Android window manager reported the activity's `SECURE` flag. `screencap` returned a blank app view, the Android recent-apps card exposed no app content, and a UI hierarchy dump confirmed the demo interface remained present to accessibility services. This verifies emulator behavior only; physical-device behavior, backup/restore, device authentication, persistence, and overall app security are not certified.
 
 ## 1. Read first
 

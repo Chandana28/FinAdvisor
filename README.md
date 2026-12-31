@@ -113,7 +113,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis is clean, 40 tests pass, and the updated debug APK builds successfully, including the CSV column-mapping flow. The prior APK installed and rendered the dashboard, including its unset savings-goal prompt, on an API 36 emulator using software graphics; the new mapping flow has not been emulator-tested. Widget tests cover goal setup, calculated milestones, the changing card color, and mapped CSV validation. Physical-device, persistence, and security validation remain open. For local Flutter commands, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+Flutter analysis is clean, 40 tests pass, and the debug APK builds. On an API 36 emulator, Android reported the activity's `SECURE` flag, direct screenshots were blank, and recent-apps showed no app content; the accessibility hierarchy remained present. The APK declares `allowBackup=false` and no INTERNET permission. These checks do not verify physical devices, backup/restore behavior, low storage, secure deletion, or production security. For local Flutter commands and evidence, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 

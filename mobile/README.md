@@ -10,6 +10,10 @@ The project was scaffolded with Flutter 3.50.4. The workspace-local SDK is in `.
 
 The app's Android manifests do not request the network permission and the main application manifest disables Android backup. The Flutter debug/profile templates' network permissions were removed; this can limit debugging and hot reload. These settings are not a security certification, and the final merged manifest and platform behavior must be verified before release.
 
+The Android `MainActivity` sets `FLAG_SECURE` before Flutter starts to block screenshots and suppress the app's recent-task preview. This also prevents intentional screenshots or screen recording of the app. It is a defense-in-depth platform control, not a guarantee against a compromised device, and must be verified on each supported Android version and device; accessibility and usability impact still need review.
+
+On 31 December 2026, the updated APK was installed on the API 36 software-rendered emulator. Android reported the activity's `SECURE` window flag; a direct screenshot was blank and the recent-apps card exposed no app content. A UI hierarchy dump still found the demo UI, but this is not a physical-device or accessibility assessment. APK inspection reported `allowBackup=false` and no INTERNET permission; actual backup/restore behavior remains unverified.
+
 The existing browser prototype remains available in `..\prototype` for interactive review.
 
 At the 28 December 2026 publication checkpoint, dependency restoration succeeded, `flutter analyze --no-pub` reported no issues, and the widget tests passed. A debug APK was later built and installed on a medium-phone API 35 emulator. See [the handoff](../HANDOFF.md) for the exact workspace-local environment and remaining MVP gates.
@@ -40,6 +44,6 @@ Phase 3 is approved and in progress. Planned validation covers the security base
 
 On 29 December 2026, storage-read/write failures were changed to block access with retry, transaction changes were serialized, deletion recovery was added, and lifecycle locking was tested with simulated authentication. CSV reading is bounded and malformed quoting is rejected. CSV imports now support reviewable three-column mapping for suitable CSVs, retain import identifiers, and provide confirmed undo in the Activity screen. Monthly savings goals persist locally and drive the dashboard's data-based progress color and current milestone title. Analysis and 37 tests passed before the mapping change. Tests use fake storage and authentication: actual Android process interruption, app-switch snapshots, lock behavior, low storage, and secure deletion remain unverified.
 
-The updated debug APK installed and launched on a read-only API 36 emulator. Navigation and a fictional `125.50` entry were displayed; the subsequent restart/persistence check was interrupted and remains unverified for this build.
+An earlier debug APK installed and launched on a read-only API 36 emulator. Navigation and a fictional transaction were displayed; the subsequent restart/persistence check was interrupted and remains unverified for that build.
 
 The hardening APK was installed on the API 35 medium-phone emulator. Overview totals, Activity import/add controls, Plan budgets, Profile app-lock/delete controls, and persisted transaction data were visible; no crash-buffer entry was recorded.
