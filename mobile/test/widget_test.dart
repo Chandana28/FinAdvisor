@@ -39,17 +39,18 @@ void main() {
     expect(find.text('₹0.00'), findsWidgets);
   });
 
-  testWidgets('uses the warm, optimistic brand color palette', (tester) async {
+  testWidgets('uses the navy, blue, and white brand palette', (tester) async {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     final theme = Theme.of(tester.element(find.text('Good morning, Alex')));
-    expect(theme.colorScheme.primary, const Color(0xff174b3a));
-    expect(theme.colorScheme.surface, const Color(0xfffbf8ef));
-    expect(theme.colorScheme.secondary, const Color(0xff247b55));
-    expect(theme.colorScheme.tertiary, const Color(0xfff2bd4b));
+    expect(theme.colorScheme.primary, const Color(0xff2563eb));
+    expect(theme.colorScheme.surface, const Color(0xffffffff));
+    expect(theme.colorScheme.secondary, const Color(0xff142d4e));
+    expect(theme.colorScheme.tertiary, const Color(0xff2563eb));
+    expect(theme.scaffoldBackgroundColor, const Color(0xffffffff));
   });
 
-  testWidgets('monthly savings goal shows a data-backed title and color', (
+  testWidgets('monthly savings goal shows data-backed text and blue progress', (
     tester,
   ) async {
     const storage = _TestSecureStorage();
@@ -69,8 +70,6 @@ void main() {
       500,
       scrollable: find.byType(Scrollable).first,
     );
-    final initialColor = tester.widget<Card>(cardFinder).color;
-
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set goal'));
@@ -117,7 +116,12 @@ void main() {
 
     expect(find.text('Goal Builder'), findsOneWidget);
     expect(find.textContaining('not an account balance'), findsOneWidget);
-    expect(tester.widget<Card>(cardFinder).color, isNot(initialColor));
+    expect(tester.widget<Card>(cardFinder).color, const Color(0xffffffff));
+    final progress = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(progress.color, const Color(0xff2563eb));
+    expect(progress.value, 0.25);
   });
 
   testWidgets('navigates between the demo screens', (tester) async {

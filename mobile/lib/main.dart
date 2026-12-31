@@ -8,11 +8,9 @@ export 'repositories.dart';
 import 'models.dart';
 import 'repositories.dart';
 
-const _forest = Color(0xff174b3a);
-const _ivory = Color(0xfffbf8ef);
-const _freshGreen = Color(0xff247b55);
-const _sunshine = Color(0xfff2bd4b);
-const _sageSurface = Color(0xffe5eee4);
+const _navy = Color(0xff142d4e);
+const _blue = Color(0xff2563eb);
+const _white = Color(0xffffffff);
 
 void main() => runApp(const FinAdvisorApp(checkAppLock: true));
 
@@ -300,20 +298,25 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
         title: 'FinAdvisor',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
-          scaffoldBackgroundColor: _ivory,
-          colorScheme: ColorScheme.fromSeed(seedColor: _forest, surface: _ivory)
+          scaffoldBackgroundColor: _white,
+          appBarTheme: const AppBarTheme(
+            backgroundColor: _navy,
+            foregroundColor: _white,
+            surfaceTintColor: Colors.transparent,
+          ),
+          colorScheme: ColorScheme.fromSeed(seedColor: _blue, surface: _white)
               .copyWith(
-                primary: _forest,
+                primary: _blue,
                 onPrimary: Colors.white,
-                secondary: _freshGreen,
+                secondary: _navy,
                 onSecondary: Colors.white,
-                tertiary: _sunshine,
-                onTertiary: _forest,
-                surface: _ivory,
-                onSurface: _forest,
+                tertiary: _blue,
+                onTertiary: Colors.white,
+                surface: _white,
+                onSurface: _navy,
               ),
           floatingActionButtonTheme: const FloatingActionButtonThemeData(
-            backgroundColor: _freshGreen,
+            backgroundColor: _blue,
             foregroundColor: Colors.white,
           ),
           useMaterial3: true,
@@ -841,10 +844,8 @@ class _PlanPageState extends State<PlanPage> {
               child: const Text('Remove goal'),
             ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, (
-              amount: amount,
-              remove: false,
-            )),
+            onPressed: () =>
+                Navigator.pop(context, (amount: amount, remove: false)),
             child: const Text('Save goal'),
           ),
         ],
@@ -897,7 +898,7 @@ class _PlanPageState extends State<PlanPage> {
         const SizedBox(height: 16),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.savings_outlined, color: _freshGreen),
+            leading: const Icon(Icons.savings_outlined, color: _blue),
             title: const Text('Monthly savings goal'),
             subtitle: Text(
               controller.savingsGoalPaise == null
@@ -1301,7 +1302,7 @@ class _DemoHomeState extends State<DemoHome> {
         children: [
           Container(
             width: double.infinity,
-            color: _freshGreen,
+            color: _blue,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: const Text(
               'Fictional data only. Stored locally. No network sync.',
@@ -1344,11 +1345,6 @@ String formatPaise(int paise) {
 String formatSignedPaise(int paise) =>
     paise < 0 ? '− ${formatPaise(-paise)}' : formatPaise(paise);
 
-Color _savingsGoalCardColor(int? progress) {
-  final normalized = (progress ?? 0).clamp(0, 100).toDouble() / 100;
-  return Color.lerp(_sageSurface, _sunshine, normalized)!;
-}
-
 class OverviewPage extends StatelessWidget {
   const OverviewPage({super.key});
 
@@ -1379,52 +1375,66 @@ class OverviewPage extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         Card(
-          color: _forest,
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Monthly gross expenses',
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                    Icon(Icons.wb_sunny_outlined, color: _sunshine),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  formatPaise(expense),
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [_navy, _blue],
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Monthly gross expenses',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        color: _white,
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Income minus expenses',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                  ),
-                ),
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.account_balance_wallet_outlined),
-                    title: const Text('Income minus expenses'),
-                    trailing: Text(
-                      '${net >= 0 ? '+' : '−'} ${formatPaise(net.abs())}',
+                  const SizedBox(height: 12),
+                  Text(
+                    formatPaise(expense),
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Exact paise; local and fictional',
-                  style: TextStyle(color: Colors.white70),
-                ),
-              ],
+                  const SizedBox(height: 18),
+                  Text(
+                    'Income minus expenses',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: Colors.white,
+                    ),
+                  ),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.account_balance_wallet_outlined,
+                      ),
+                      title: const Text('Income minus expenses'),
+                      trailing: Text(
+                        '${net >= 0 ? '+' : '−'} ${formatPaise(net.abs())}',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Exact paise; local and fictional',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1432,7 +1442,7 @@ class OverviewPage extends StatelessWidget {
         Text('Your financial wellbeing', style: theme.textTheme.titleLarge),
         Card(
           key: const ValueKey('wellbeing-goal-card'),
-          color: _savingsGoalCardColor(savingsProgress),
+          color: _white,
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
@@ -1454,7 +1464,7 @@ class OverviewPage extends StatelessWidget {
                         savingsTitle == 'Goal Achiever'
                             ? Icons.emoji_events_outlined
                             : Icons.savings_outlined,
-                        color: _forest,
+                        color: _navy,
                       ),
                       const SizedBox(width: 8),
                       Text(
@@ -1473,8 +1483,8 @@ class OverviewPage extends StatelessWidget {
                     label: '$savingsProgress% of monthly savings goal',
                     child: LinearProgressIndicator(
                       value: savingsProgress! / 100,
-                      color: _freshGreen,
-                      backgroundColor: Colors.white,
+                      color: _blue,
+                      backgroundColor: _white,
                     ),
                   ),
                   const SizedBox(height: 8),

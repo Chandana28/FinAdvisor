@@ -12,7 +12,7 @@ Do not use real personal or financial data. The browser prototype and Flutter UI
 
 ## Experience direction
 
-FinAdvisor should help people feel, “I understand my money better, and I know what to do next.” The target is **Sunshine + Warm Ivory + Gentle Sage**, friendly personal greetings, calm and accurate financial language, and a **Your financial wellbeing** section with progress only when real user data supports it. Gentle motion should respect reduced-motion preferences; no guilt, daily streaks, or pressure notifications. These are product requirements, not all implemented demo features; see [Requirements.md](Requirements.md).
+FinAdvisor should help people feel, “I understand my money better, and I know what to do next.” The Flutter UI uses **Navy `#142D4E`, Blue `#2563EB`, and White `#FFFFFF`**, with calm and accurate financial language and a **Your financial wellbeing** section with progress only when real user data supports it. Gentle motion should respect reduced-motion preferences; no guilt, daily streaks, or pressure notifications. These are product requirements, not all implemented demo features; see [Requirements.md](Requirements.md).
 
 ## Review the UI
 

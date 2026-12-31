@@ -52,7 +52,7 @@ The initial product is a **personal budgeting and spending-coaching tool**, not 
 
 The desired outcome is for people to leave thinking, **“I understand my money better, and I know what to do next.”** Design for trust, clarity, and a sense of progress rather than pressure to spend less or return every day.
 
-- Use a warm visual language: **Sunshine + Warm Ivory + Gentle Sage**, rounded cards, and friendly, restrained illustrations. Keep text and controls readable with sufficient contrast; do not rely on color alone.
+- Use a crisp fintech visual language with **Navy `#142D4E`, Blue `#2563EB`, and White `#FFFFFF`**, rounded cards, and restrained styling. Keep text and controls readable with sufficient contrast; do not rely on color alone.
 - Make the greeting feel personal but not presumptive. A gentle line such as “A little clarity for your money today” may accompany the greeting. Use a display name only when the user has chosen to provide one.
 - Keep financial information accurate and emotionally calm. Show negative balances and unfavorable results honestly, using neutral/supportive presentation and clear context rather than alarming colors, blame, or shame.
 - Include a **Your financial wellbeing** area focused on understanding and useful next steps, not an unexplained score or judgment. Any progress claim must be calculated from actual, sufficiently complete user data and show its period, basis, and relevant limitations. Omit it when the data cannot support it; never render sample percentages, progress, savings, or goals as the user's facts.
