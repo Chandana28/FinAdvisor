@@ -2,7 +2,7 @@
 
 This Android-first Flutter project contains a fictional MVP demo for profile, manual transaction, secure-storage, and CSV import flows. Do not enter real personal or financial data. The encrypted financial database, app-lock policy, migration strategy, independent security assessment, real statement adapters, and production financial calculations are not implemented.
 
-The Flutter app palette is navy `#142D4E`, blue `#2563EB`, and white `#FFFFFF`. A navy app bar and navy-to-blue summary card anchor the white canvas; blue highlights actions and progress. Rounded cards and restrained styling use the reference as broad visual direction without copying its specific layout or artwork.
+The Flutter app uses a black `#000000` background with navy `#142D4E` surfaces, blue `#2563EB` actions, and white `#FFFFFF` text and highlights. The summary card blends navy into blue. Rounded cards and restrained styling use the reference as broad visual direction without copying its specific layout or artwork.
 
 The dashboard includes a user-set monthly savings target and shows a current progress estimate and milestone title when current-month income is recorded. Estimates use only this app's dated income/expense entries, exclude transfers/refunds, and are not an account balance; incomplete records may make them inaccurate. A blue progress bar and milestone text communicate progress without relying on color alone. Broader wellbeing guidance, greeting personalization, and goal animations remain unimplemented; avoid shame, daily streaks, and pressure notifications, and respect reduced-motion preferences.
 

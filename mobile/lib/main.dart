@@ -11,6 +11,7 @@ import 'repositories.dart';
 const _navy = Color(0xff142d4e);
 const _blue = Color(0xff2563eb);
 const _white = Color(0xffffffff);
+const _black = Color(0xff000000);
 
 void main() => runApp(const FinAdvisorApp(checkAppLock: true));
 
@@ -298,22 +299,30 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
         title: 'FinAdvisor',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
-          scaffoldBackgroundColor: _white,
+          scaffoldBackgroundColor: _black,
           appBarTheme: const AppBarTheme(
             backgroundColor: _navy,
             foregroundColor: _white,
             surfaceTintColor: Colors.transparent,
           ),
-          colorScheme: ColorScheme.fromSeed(seedColor: _blue, surface: _white)
-              .copyWith(
+          cardTheme: const CardThemeData(
+            color: _navy,
+            surfaceTintColor: Colors.transparent,
+          ),
+          colorScheme:
+              ColorScheme.fromSeed(
+                seedColor: _blue,
+                brightness: Brightness.dark,
+                surface: _navy,
+              ).copyWith(
                 primary: _blue,
-                onPrimary: Colors.white,
-                secondary: _navy,
-                onSecondary: Colors.white,
-                tertiary: _blue,
-                onTertiary: Colors.white,
-                surface: _white,
-                onSurface: _navy,
+                onPrimary: _white,
+                secondary: _blue,
+                onSecondary: _white,
+                tertiary: _white,
+                onTertiary: _navy,
+                surface: _navy,
+                onSurface: _white,
               ),
           floatingActionButtonTheme: const FloatingActionButtonThemeData(
             backgroundColor: _blue,
@@ -1442,7 +1451,7 @@ class OverviewPage extends StatelessWidget {
         Text('Your financial wellbeing', style: theme.textTheme.titleLarge),
         Card(
           key: const ValueKey('wellbeing-goal-card'),
-          color: _white,
+          color: _navy,
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(

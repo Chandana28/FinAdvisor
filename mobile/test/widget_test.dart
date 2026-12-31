@@ -39,15 +39,18 @@ void main() {
     expect(find.text('₹0.00'), findsWidgets);
   });
 
-  testWidgets('uses the navy, blue, and white brand palette', (tester) async {
+  testWidgets('uses a black background with navy, blue, and white surfaces', (
+    tester,
+  ) async {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     final theme = Theme.of(tester.element(find.text('Good morning, Alex')));
     expect(theme.colorScheme.primary, const Color(0xff2563eb));
-    expect(theme.colorScheme.surface, const Color(0xffffffff));
-    expect(theme.colorScheme.secondary, const Color(0xff142d4e));
-    expect(theme.colorScheme.tertiary, const Color(0xff2563eb));
-    expect(theme.scaffoldBackgroundColor, const Color(0xffffffff));
+    expect(theme.colorScheme.surface, const Color(0xff142d4e));
+    expect(theme.colorScheme.onSurface, const Color(0xffffffff));
+    expect(theme.colorScheme.secondary, const Color(0xff2563eb));
+    expect(theme.colorScheme.tertiary, const Color(0xffffffff));
+    expect(theme.scaffoldBackgroundColor, const Color(0xff000000));
   });
 
   testWidgets('monthly savings goal shows data-backed text and blue progress', (
@@ -116,7 +119,7 @@ void main() {
 
     expect(find.text('Goal Builder'), findsOneWidget);
     expect(find.textContaining('not an account balance'), findsOneWidget);
-    expect(tester.widget<Card>(cardFinder).color, const Color(0xffffffff));
+    expect(tester.widget<Card>(cardFinder).color, const Color(0xff142d4e));
     final progress = tester.widget<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),
     );
