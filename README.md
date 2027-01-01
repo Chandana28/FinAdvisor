@@ -37,6 +37,15 @@ The Android demo also offers device-local voice dictation, encrypted voice notes
 
 Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
+## Confirmed MVP scope (1 January 2027)
+
+- Android only, with minimum API 24 retained for now; the physical pilot device and final support matrix remain to be agreed.
+- India and INR; the MVP account scope is cash and UPI.
+- No provider-specific UPI statement format has been selected. Generic mapped CSV remains a demo flow, not a supported provider adapter.
+- Local registration continues to require both email and phone; neither is verified or used for recovery.
+- Strict local-only/no-export remains the current policy. Feasibility evaluation of user-initiated encrypted backup is authorized only as a separate exception; no backup/export is approved or implemented.
+- Use Need, Want, and Unclassified, treating “need” and “necessity” as synonyms. MVP guidance is limited to transparent, explainable rule-based observations, not individualized financial recommendations.
+
 ### Phase 0: Discovery and decisions
 
 - [x] Android-first platform direction recorded.

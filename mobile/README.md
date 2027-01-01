@@ -4,6 +4,8 @@ This Android-first Flutter project is branded **TrueNorthSpend** and contains fi
 
 The Flutter app uses a black `#000000` background with navy `#142D4E` surfaces, blue `#2563EB` actions, and white `#FFFFFF` text and highlights. The summary card blends navy into blue. Rounded cards and restrained styling use the reference as broad visual direction without copying its specific layout or artwork.
 
+The confirmed MVP direction is Android-only (minimum API 24 provisionally), India/INR, and cash plus UPI accounts. No provider-specific UPI statement format has been selected; the generic CSV column mapper is demo-only, not a supported bank or UPI adapter. Local registration currently requires both unverified email and phone. No export or backup is approved; only a separate feasibility evaluation of possible user-initiated encrypted backup is authorized.
+
 ## Android test installer
 
 The refreshed local universal debug APK is `build\app\outputs\flutter-apk\app-debug.apk` (package `com.example.finadvisor`, version `1.0.0`, build code `4010`). It includes `arm64-v8a`, `armeabi-v7a`, and `x86_64`; minimum Android API is 24 and target API is 36. It is about 192 MiB, uses the local Android debug signing key, and its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. It is for fictional-data testing only, not production distribution. This APK has not been installed on a physical phone or emulator.

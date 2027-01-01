@@ -23,12 +23,14 @@ These files are the persistent handoff; retaining the old chat context or browse
 
 ## 2. Decisions and working agreement
 
-- Personal spending and budgeting coach, initially for an individual. India/INR is an initial assumption based on UPI use, not a fully confirmed market decision.
-- Android first, implemented with Flutter. A second mobile platform is not part of the current slice.
+- Personal spending and budgeting coach for an individual. India/INR is the selected initial market and currency.
+- Android only, implemented with Flutter; minimum API 24 is retained provisionally. The final device matrix and physical pilot phone remain undecided.
+- MVP account scope is cash and UPI. No provider-specific UPI statement format has been selected; generic mapped CSV is a demo flow, not a supported provider adapter.
 - Make the UI reviewable early. A plain HTML/CSS/JavaScript browser prototype was approved before the Flutter foundation.
-- Strict local-only financial processing: no app telemetry, advertising, cloud OCR/LLM, online banking connection, remote inference, sync, export, or portable backup.
-- Planned registration uses both email and phone to create one unverified local profile per installation. There is no email/SMS verification, online sign-in, or contact-based recovery. Planned profile updates and account deletion must work locally.
-- Priorities such as need/want are separate from spending categories and one-time/recurring context. The precise distinction between need and necessity remains open.
+- Strict local-only financial processing remains current: no app telemetry, advertising, cloud OCR/LLM, online banking connection, remote inference, sync, export, or portable backup. The owner authorized feasibility evaluation of user-initiated encrypted backup only as a separate possible exception; backup/export is not approved or implemented.
+- Local registration requires both email and phone to create one unverified profile per installation. There is no email/SMS verification, online sign-in, or contact-based recovery. The rationale for requiring both details remains open.
+- Priorities such as need/want are separate from spending categories and one-time/recurring context. “Need” and “necessity” are treated as synonyms; use Need, Want, and Unclassified.
+- MVP guidance is limited to transparent, explainable rule-based observations; individualized recommendations are out of scope.
 - Desired product feel: **Black background, Navy `#142D4E` surfaces, Blue `#2563EB` accents, and White `#FFFFFF` text**, rounded cards, personable non-presumptive greetings, calm language, and a data-backed “Your financial wellbeing” section. The monthly goal widget and current milestone labels are implemented; broader guidance and greeting personalization remain future work. Never invent progress; respect reduced-motion settings; avoid shame, streaks, and pressure notifications.
 - Use fictional data only in the current demos. Secure-storage and authentication hooks exist but are not security-verified.
 - Proceed independently; update documentation and commit and push coherent checkpoints.
@@ -194,7 +196,7 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 5. [ ] Complete independent security assessment, migration, permissions/network/backup, accessibility, performance, low-storage, and release checks.
 6. [ ] Complete fictional-data pilot on the approved emulator and an agreed physical Android device.
 
-Product questions still open include supported institutions/formats, Android version/device matrix, required contact fields and data minimization, precise category/priority semantics, legal advice boundaries, and delivery budget/team. Requirements.md contains the full decision list.
+Product questions still open include the physical pilot phone and final Android device matrix, named UPI formats and languages, rationale/data minimization for requiring both contact details, receipt retention/linking, legal disclosures, delivery budget/team/performance targets, and whether encrypted backup should ever be approved after feasibility review. Requirements.md contains the full decision list.
 
 ## 10. Suggested restart prompt
 

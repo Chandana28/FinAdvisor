@@ -2,7 +2,7 @@
 
 **Status:** Draft for discussion
 
-**Date:** 28 December 2026
+**Date:** 1 January 2027
 
 **Product:** TrueNorthSpend
 
@@ -13,9 +13,18 @@
 - **Privacy and recovery:** Strict local-only; no export or portable backup. Device loss, app removal, or reset can permanently erase data. Any change requires a new product decision.
 - **Prototype boundary:** Use fictional data only. The browser prototype is not a secure financial app and must not accept real personal or financial information.
 
+### Current MVP scope decisions (1 January 2027)
+
+- Android only, retaining minimum API 24 for now. The final supported device matrix and physical pilot phone are not yet agreed.
+- India/INR is the initial market and currency. MVP account scope is cash and UPI.
+- No provider-specific UPI statement format has been selected. Existing generic mapped CSV import remains demo-only; no provider adapter is approved.
+- Local registration continues to require both email and phone. They remain unverified and are not login credentials or recovery mechanisms.
+- Strict local-only/no-export remains current. The owner authorized evaluating user-initiated encrypted backup only as a separate possible privacy exception; this does not approve backup/export implementation.
+- “Need” and “necessity” are synonyms; use Need, Want, and Unclassified. MVP guidance is limited to transparent, explainable rule-based observations, not individualized recommendations.
+
 ### Implementation progress
 
-- **Phase 0 discovery: complete.** Android-first, strict no-export, local unverified registration, and browser-first UI review decisions are recorded. Android OS/device coverage and specific statement formats remain open decisions.
+- **Phase 0 discovery: complete.** Android-first, strict no-export, local unverified registration, and browser-first UI review decisions are recorded. The current MVP scope decisions are recorded above; the final Android device matrix, pilot phone, and named UPI statement formats remain open.
 - **Phase 1 prototype and feasibility: complete.** A browser-only demo covers onboarding, a local-profile flow, dashboard, sample transactions, budgets, and import review. A local CSV proof of concept reads a documented fictional expense format, validates rows, flags exact potential duplicates, and allows corrections before adding. Demo data remains in memory and resets on refresh.
 - **Flutter foundation checked:** An Android Flutter project now contains overview, activity, plan, and profile demo screens. Dependency restoration, clean analysis, widget tests, APK build, merged-permission inspection, and emulator navigation all passed on 28 December 2026.
 - **Phase 2 MVP build: incomplete.** Fictional profile, transaction, import, dashboard, budget, and deletion demo foundations exist. The Flutter CSV flow now supports mapping three distinct columns for ISO date, description, and positive INR expense amount; it still does not identify accounts/currencies or reconcile bank, UPI, card, transfer, and refund formats. Required correctness, recovery, security, and acceptance gates remain open.
@@ -311,12 +320,11 @@ Timelines below are planning ranges, not commitments. They assume a small dedica
 
 ## 13. Decisions needed before implementation
 
-1. Which platform is first, and which OS versions and devices are supported?
-2. Is the first market India only? Which languages, currencies, institutions, and specific statement formats matter most?
-3. What Android versions and device classes should be supported? Strict no-export and no portable backup are the current decisions.
-4. Which expenses and accounts are in scope: cash, shared accounts, loans, investments, business expenses, or only personal bank/card/UPI transactions?
-5. Should “need” and “necessity” be synonyms, or should the user define separate meanings? What default categories and budget behavior are wanted?
-6. Are original receipts ever retained, or should only extracted data be kept? Is manual receipt linking enough initially?
-7. What level of financial guidance is desired, and what legal review and disclosures are required in each market?
-8. What budget, team size, delivery date, accessibility target, and quantitative performance thresholds should govern the plan?
-9. Why are both email and phone required for a local-only profile, and should either become optional to reduce retained personal data? Are multiple local profiles needed later?
+1. What Android device/OS matrix should be supported, and which physical phone will be used for the pilot? Minimum API 24 is retained provisionally.
+2. Which languages and named UPI statement formats should be supported for India/INR? No provider-specific format is selected; generic mapped CSV remains demo-only.
+3. Should future scope expand beyond the selected cash and UPI accounts to bank accounts, cards, shared accounts, loans, investments, or business expenses?
+4. Are original receipts ever retained, or should only extracted data be kept? Is manual receipt linking enough initially?
+5. What legal review and disclosures are required for the selected rule-based observations and target market? Individualized financial recommendations are outside MVP scope.
+6. What budget, team size, delivery date, accessibility target, and quantitative performance thresholds should govern the plan?
+7. What is the rationale for requiring both email and phone in a local-only profile, and should either become optional to reduce retained personal data? Are multiple local profiles needed later?
+8. After the authorized feasibility evaluation, should user-initiated encrypted backup be approved as a distinct exception to strict local-only/no-export? No backup or export is approved or implemented now.
