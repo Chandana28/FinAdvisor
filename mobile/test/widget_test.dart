@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:finadvisor/main.dart';
+import 'package:finadvisor/input_methods.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +37,8 @@ void main() {
       find.text('Fictional data only. Stored locally. No network sync.'),
       findsOneWidget,
     );
+    expect(find.text('TrueNorthSpend'), findsOneWidget);
+    expect(find.byIcon(Icons.explore_rounded), findsOneWidget);
     expect(find.text('₹0.00'), findsWidgets);
   });
 
@@ -177,12 +180,36 @@ void main() {
       amountPaise: 12550,
       category: 'Groceries',
       priority: 'Need',
+      attachments: [
+        DemoAttachment(
+          id: '1487c160-3f36-4f4f-b56b-8964c0d480c3',
+          kind: 'audio',
+          name: 'Voice note',
+        ),
+      ],
     );
     final restored = DemoTransaction.fromJson(transaction.toJson());
     expect(restored.description, transaction.description);
     expect(restored.amountPaise, 12550);
     expect(restored.category, 'Groceries');
     expect(restored.priority, 'Need');
+    expect(restored.attachments.single.kind, 'audio');
+  });
+
+  test('voice and receipt suggestions remain reviewable', () {
+    final voice = VoiceTransactionDraft.parse(
+      'Spent ₹125.50 at Green Market on 2026-11-25',
+    );
+    expect(voice.description, 'Green Market');
+    expect(voice.amount, '125.50');
+    expect(voice.date, '2026-11-25');
+
+    final receipt = ReceiptTransactionDraft.parse(
+      'Green Market\nDate 2026-11-25\nGrand Total ₹125.50',
+    );
+    expect(receipt.description, 'Green Market');
+    expect(receipt.amount, '125.50');
+    expect(receipt.date, '2026-11-25');
   });
 
   test('CSV parser accepts exact header and paise values', () {
@@ -197,6 +224,63 @@ void main() {
     expect(result.rows, hasLength(2));
     expect(result.rows[0].amountPaise, 125000);
     expect(result.rows[1].description, 'Cafe, Example');
+  });
+
+  test('PDF statement parser requires fields and defaults optional values', () {
+    final result = PdfStatementParser.parse(
+      'Statement period 2026-11\n'
+      '2026-11-25 | Green Market | INR 1,250.50 | Refund\n'
+      '2026-11-24 Cafe 125.00\n',
+    );
+
+    expect(result.errors, isEmpty);
+    expect(result.rows, hasLength(2));
+    expect(result.rows.first.amountPaise, 125050);
+    expect(result.rows.first.type, 'Refund');
+    expect(result.rows.last.type, 'Expense');
+    expect(result.rows.last.category, 'Other');
+    expect(result.rows.last.priority, 'Unclassified');
+  });
+
+  test(
+    'PDF statement parser rejects the entire file when a row is invalid',
+    () {
+      final result = PdfStatementParser.parse(
+        '2026-02-30 | Market | 12.00\n'
+        '2026-11-25 | Missing amount\n'
+        '2026-11-24 | | 0.00\n'
+        '2026-11-23 | Salary | 50.00 | Income\n',
+      );
+
+      expect(result.rows, isEmpty);
+      expect(result.errors, contains('PDF row 1: date must use YYYY-MM-DD'));
+      expect(
+        result.errors,
+        contains('PDF row 2: expected a description and positive INR amount'),
+      );
+      expect(result.errors, contains('PDF row 3: invalid description'));
+      expect(
+        result.errors,
+        contains('PDF row 4: type must be Expense, Transfer, or Refund'),
+      );
+    },
+  );
+
+  test('PDF statement parser rejects mixed ISO and non-ISO date rows', () {
+    final result = PdfStatementParser.parse(
+      '2026-11-25 | Market | 12.00\n'
+      '25/11/2026 | Cafe | 5.00\n',
+    );
+
+    expect(result.rows, isEmpty);
+    expect(result.errors, contains('PDF row 2: date must use YYYY-MM-DD'));
+  });
+
+  test('PDF statement parser rejects files without transaction rows', () {
+    final result = PdfStatementParser.parse('Bank statement\nNo data found');
+
+    expect(result.rows, isEmpty);
+    expect(result.errors.single, contains('PDF has no transaction rows'));
   });
 
   test('CSV parser maps reordered columns without relaxing row validation', () {
@@ -218,6 +302,31 @@ void main() {
     expect(mapped.rows.single.description, 'Green Market');
     expect(mapped.rows.single.amountPaise, 12550);
     expect(mapped.errors, contains('Row 3: invalid date'));
+  });
+
+  test('CSV parser accepts expense transfer and refund, but not income', () {
+    final parsed = CsvImportParser.parse(
+      utf8.encode(
+        'Date,Description,Amount,Type\n'
+        '2026-11-25,Market,125.50,Expense\n'
+        '2026-11-24,Own account transfer,500.00,Transfer\n'
+        '2026-11-23,Returned item,12.00,Refund\n'
+        '2026-11-22,Salary,1000.00,Income\n',
+      ),
+    );
+    final mapped = CsvImportParser.mapColumns(
+      parsed,
+      const CsvColumnMapping(date: 0, description: 1, amount: 2, type: 3),
+    );
+    expect(mapped.rows.map((row) => row.type), [
+      'Expense',
+      'Transfer',
+      'Refund',
+    ]);
+    expect(
+      mapped.errors,
+      contains('Row 5: transaction type must be Expense, Transfer, or Refund'),
+    );
   });
 
   test('CSV column mapping requires distinct in-range columns', () {
@@ -402,6 +511,60 @@ void main() {
       expect(controller.items.map((item) => item.id).toSet(), hasLength(2));
     },
   );
+
+  test(
+    'CSV import persists expense, transfer, and refund types only',
+    () async {
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(
+          storage: const _TestSecureStorage(),
+        ),
+      );
+      await controller.load();
+      await controller.importRows([
+        CsvImportRow(
+          date: '2026-11-25',
+          description: 'Market',
+          amountPaise: 100,
+        ),
+        CsvImportRow(
+          date: '2026-11-24',
+          description: 'Between own accounts',
+          amountPaise: 200,
+          type: 'Transfer',
+        ),
+        CsvImportRow(
+          date: '2026-11-23',
+          description: 'Returned item',
+          amountPaise: 300,
+          type: 'Refund',
+        ),
+      ]);
+      await controller.load();
+      expect(controller.items.map((item) => item.type), [
+        'Expense',
+        'Transfer',
+        'Refund',
+      ]);
+      expect(controller.budgets, isEmpty);
+      expect(controller.items.first.amountText, '− ₹1.00');
+      expect(controller.items.last.amountText, '+ ₹3.00');
+    },
+  );
+
+  test('PDF imports retain their source in transaction data', () async {
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(
+        storage: const _TestSecureStorage(),
+      ),
+    );
+    await controller.load();
+    await controller.importRows([
+      CsvImportRow(date: '2026-11-25', description: 'Market', amountPaise: 100),
+    ], source: 'PDF');
+
+    expect(controller.items.single.source, 'PDF');
+  });
 
   test(
     'CSV import provenance allows undo without removing manual edits',
@@ -955,7 +1118,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('FinAdvisor is locked'), findsOneWidget);
+    expect(find.text('TrueNorthSpend is locked'), findsOneWidget);
     await tester.tap(find.text('Unlock with device access'));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -967,9 +1130,12 @@ void main() {
     await tester.tap(find.text('Add expense'));
     await tester.pumpAndSettle();
     expect(find.text('Add fictional transaction'), findsOneWidget);
+    expect(find.text('Dictate fields'), findsOneWidget);
+    expect(find.text('Record voice note'), findsOneWidget);
+    expect(find.text('Scan receipt'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
-    expect(find.text('FinAdvisor is locked'), findsOneWidget);
+    expect(find.text('TrueNorthSpend is locked'), findsOneWidget);
     expect(find.text('Add fictional transaction'), findsNothing);
     await tester.tap(find.text('Unlock with device access'));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -979,7 +1145,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     secondAuth.complete(true);
     await tester.pumpAndSettle();
-    expect(find.text('FinAdvisor is locked'), findsOneWidget);
+    expect(find.text('TrueNorthSpend is locked'), findsOneWidget);
   });
 
   testWidgets('profile write failure blocks app until reload', (tester) async {
@@ -1033,7 +1199,7 @@ void main() {
       );
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
-      expect(find.text('FinAdvisor is locked'), findsOneWidget);
+      expect(find.text('TrueNorthSpend is locked'), findsOneWidget);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       confirm.complete(true);
       await tester.pumpAndSettle();
@@ -1044,7 +1210,7 @@ void main() {
       expect(find.text('Your profile'), findsOneWidget);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
-      expect(find.text('FinAdvisor is locked'), findsNothing);
+      expect(find.text('TrueNorthSpend is locked'), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     },
   );
@@ -1053,8 +1219,12 @@ void main() {
     tester,
   ) async {
     const storage = _TestSecureStorage();
+    var attachmentsDeleted = false;
     final controller = MvpController(
       transactions: LocalTransactionRepository(storage: storage),
+      deleteAttachments: () async {
+        attachmentsDeleted = true;
+      },
     );
     final profile = LocalProfileRepository(storage: storage);
     await profile.write(
@@ -1090,6 +1260,7 @@ void main() {
     expect(await profile.deletionPending(), isFalse);
     expect(controller.items, isEmpty);
     expect(controller.savingsGoalPaise, isNull);
+    expect(attachmentsDeleted, isTrue);
     expect(
       _TestSecureStorage._values[LocalTransactionRepository.savingsGoalKey],
       isNull,

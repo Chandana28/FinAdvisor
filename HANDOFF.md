@@ -1,4 +1,4 @@
-# FinAdvisor: restart handoff
+# TrueNorthSpend: restart handoff
 
 **Checkpoint date:** 31 December 2026
 
@@ -8,9 +8,9 @@
 
 **State:** Phase 3 hardening is in progress, while Phase 2 MVP acceptance remains incomplete. The app is for fictional data only and is not production-safe.
 
-**Latest checkpoint:** The Flutter UI uses a black `#000000` background, navy `#142D4E` surfaces, blue `#2563EB` accents, and white `#FFFFFF` text. Storage-read and write failures block access with a retry, and controller writes are serialized. Interrupted deletion uses a persistent marker and supports resuming; lifecycle locking covers dialogs in widget simulations. CSV imports support reviewable mapping of date, description, and positive INR amount columns. The dashboard has a user-set monthly savings target and data-based progress. Android `MainActivity` sets `FLAG_SECURE` before Flutter starts. The API 36 emulator verified screenshot and recent-task privacy, and the UI hierarchy remained available to accessibility services. A universal debug installer was built locally as version code 4005 for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it has not been installed on a physical phone. Physical-device authentication, backup/restore, process interruption, low storage, secure deletion, and accessibility/usability impact remain unverified. No independent security assessment has been completed.
+**Latest checkpoint:** Product branding is TrueNorthSpend; repository/Android package identifiers remain unchanged. The Flutter UI uses a black `#000000` background, navy `#142D4E` surfaces, blue `#2563EB` accents, and white `#FFFFFF` text. Storage-read and write failures block access with a retry, and controller writes are serialized. Interrupted deletion uses a persistent marker and supports resuming; lifecycle locking covers dialogs in widget simulations. CSV imports review Expense, Transfer, and Refund rows with optional type mapping; local PDF statement import now OCRs up to three pages and rejects the whole document unless each transaction row has an ISO date, description, and positive INR amount. Category and priority default to Other and Unclassified. Budgets stay separate in-app. Android adds on-device speech dictation, encrypted voice notes, and bundled local receipt OCR for images/PDFs with optional encrypted retention. Flutter analysis is clean, 48 widget tests pass, and APK build code 4009 is verified; the release-variant APK uses the Android debug certificate and declares no network permissions. The new input flows have not been tested on a device. Physical-device authentication, backup/restore, process interruption, low storage, secure deletion, and accessibility/usability impact remain unverified. No independent security assessment has been completed.
 
-**Latest emulator check:** Debug APK build code 4004 with `FLAG_SECURE` installed and launched on the API 36 `medium_phone` x86_64 emulator with software graphics (`emulator-5554`). The Android window manager reported the activity's `SECURE` flag. `screencap` returned a blank app view, the Android recent-apps card exposed no app content, and a UI hierarchy dump confirmed the demo interface remained present to accessibility services. This verifies emulator behavior only; the newer build 4005 is not installed on a phone, and physical-device behavior, backup/restore, device authentication, persistence, and overall app security are not certified.
+**Latest emulator check:** Debug APK build code 4004 with `FLAG_SECURE` installed and launched on the API 36 `medium_phone` x86_64 emulator with software graphics (`emulator-5554`). The Android window manager reported the activity's `SECURE` flag. `screencap` returned a blank app view, the Android recent-apps card exposed no app content, and a UI hierarchy dump confirmed the demo interface remained present to accessibility services. This verifies emulator behavior only; current installer build 4009 is not installed on an emulator or phone, and physical-device behavior, backup/restore, device authentication, persistence, and overall app security are not certified.
 
 ## 1. Read first
 
@@ -66,6 +66,8 @@ Use `git log -5 --oneline` for subsequent publication/handoff commits rather tha
 | `prototype/csv.test.js` | Node.js parser tests. |
 | `prototype/sample-expenses.csv` | Fictional sample input. |
 | `mobile/lib/main.dart` | Flutter demo entry point and four simple screens. |
+| `mobile/lib/input_methods.dart` | Dart platform-channel wrappers and user-reviewable audio/receipt field suggestions. |
+| `mobile/android/app/src/main/kotlin/com/example/finadvisor/AudioInputHandler.kt` | Android on-device speech, encrypted local attachments, and bundled OCR bridge. |
 | `mobile/test/widget_test.dart` | Overview/privacy-warning and navigation tests. |
 | `mobile/pubspec.yaml`, `mobile/pubspec.lock` | Flutter dependencies and resolved versions. |
 | `mobile/android` | Generated Android scaffold plus source manifest restrictions. |
@@ -115,7 +117,7 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-Result at the latest checkpoint: analysis reported no issues and 37 tests passed. The latest debug APK built and rendered on the API 36 emulator. Automated tests use fake storage and authentication and do **not** establish device privacy/security or full workflow correctness.
+Result at the latest checkpoint: analysis reported no issues, 48 tests passed, and APK build code 4009 completed. The release-variant APK is debug-signed and its packaged manifest has no INTERNET or ACCESS_NETWORK_STATE permission. Automated tests use fake storage and authentication and do **not** establish device privacy/security or full workflow correctness. Audio hardware, on-device recognition availability, receipt/PDF OCR quality, and attachment recovery have not been verified on an emulator or physical device.
 
 Prior browser checks exercised profile flows, expenses, filters, sample import corrections, cancellation, local CSV reading, repeated-import warnings, invalid-row blocking, and mobile-width overflow/navigation. Browser checks were performed interactively; they are not a persisted automated browser suite.
 
@@ -169,7 +171,7 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 - Android application ID/namespace is still `com.example.finadvisor`. SDK levels follow Flutter defaults. Release signing still uses the generated debug-signing placeholder. Do not distribute as a production app.
 - Browser data resets on refresh. Deleting a demo profile clears in-memory profile/transaction state, but static illustrative dashboard totals, chart/category examples, and budgets remain design examples; refresh reloads initial samples.
 - Browser CSV parsing handles a deliberately narrow fictional format, not bank/card/UPI statements. It does not reconcile transfers, card payments, refunds, income, or multiple currencies.
-- Secure-storage persistence and device-authentication hooks exist, but key lifecycle, app-lock correctness, secure deletion, and release security are not verified. No complete financial database, OCR/PDF parser, or actual financial advice exists.
+- Secure-storage persistence and device-authentication hooks exist, but key lifecycle, app-lock correctness, secure deletion, and release security are not verified. Receipt OCR and constrained statement-PDF OCR are narrow demos; general statement-PDF parsing, a complete financial database, and actual financial advice do not exist.
 - There is no app account backend, verified identity, cloud backup, remote login, or recovery mechanism.
 - Public source availability does not imply a reuse license; none has been selected.
 
@@ -192,7 +194,7 @@ On a fresh machine, install the matching Flutter/JDK tools from their official s
 5. [ ] Complete independent security assessment, migration, permissions/network/backup, accessibility, performance, low-storage, and release checks.
 6. [ ] Complete fictional-data pilot on the approved emulator and an agreed physical Android device.
 
-Product questions still open include supported institutions/formats, Android version/device matrix, required contact fields and data minimization, precise category/priority semantics, treatment of original receipts, legal advice boundaries, and delivery budget/team. Requirements.md contains the full decision list.
+Product questions still open include supported institutions/formats, Android version/device matrix, required contact fields and data minimization, precise category/priority semantics, legal advice boundaries, and delivery budget/team. Requirements.md contains the full decision list.
 
 ## 10. Suggested restart prompt
 

@@ -147,10 +147,13 @@ class LocalTransactionRepository {
 }
 
 class MvpController extends ChangeNotifier {
-  MvpController({LocalTransactionRepository? transactions})
-    : transactions = transactions ?? LocalTransactionRepository();
+  MvpController({
+    LocalTransactionRepository? transactions,
+    this.deleteAttachments,
+  }) : transactions = transactions ?? LocalTransactionRepository();
 
   final LocalTransactionRepository transactions;
+  final Future<void> Function()? deleteAttachments;
   List<DemoTransaction> items = [];
   Map<String, int> budgets = {};
   int? savingsGoalPaise;
@@ -223,31 +226,32 @@ class MvpController extends ChangeNotifier {
     items = updated;
   });
 
-  Future<void> importRows(List<CsvImportRow> rows) => _mutate(() async {
-    final existingIds = items.map((item) => item.id).toSet();
-    var nextId = DateTime.now().microsecondsSinceEpoch;
-    final importId = 'import-$nextId';
-    final added = rows.where((row) => row.included).map((row) {
-      String id;
-      do {
-        id = 'csv-${nextId++}';
-      } while (!existingIds.add(id));
-      return DemoTransaction(
-        id: id,
-        date: row.date,
-        description: row.description,
-        amountPaise: row.amountPaise,
-        category: row.category,
-        priority: row.priority,
-        type: 'Expense',
-        source: 'CSV',
-        importId: importId,
-      );
-    }).toList();
-    final updated = [...added, ...items];
-    await transactions.writeAll(updated);
-    items = updated;
-  });
+  Future<void> importRows(List<CsvImportRow> rows, {String source = 'CSV'}) =>
+      _mutate(() async {
+        final existingIds = items.map((item) => item.id).toSet();
+        var nextId = DateTime.now().microsecondsSinceEpoch;
+        final importId = 'import-$nextId';
+        final added = rows.where((row) => row.included).map((row) {
+          String id;
+          do {
+            id = 'csv-${nextId++}';
+          } while (!existingIds.add(id));
+          return DemoTransaction(
+            id: id,
+            date: row.date,
+            description: row.description,
+            amountPaise: row.amountPaise,
+            category: row.category,
+            priority: row.priority,
+            type: row.type,
+            source: source,
+            importId: importId,
+          );
+        }).toList();
+        final updated = [...added, ...items];
+        await transactions.writeAll(updated);
+        items = updated;
+      });
 
   Iterable<String> get importIds =>
       items.map((item) => item.importId).whereType<String>().toSet();
@@ -276,6 +280,7 @@ class MvpController extends ChangeNotifier {
 
   Future<void> _finishDeletion(LocalProfileRepository profile) async {
     await transactions.deleteAll();
+    await deleteAttachments?.call();
     await profile.delete();
     await profile.setLockEnabled(false);
     await profile.clearDeletionPending();
@@ -373,22 +378,28 @@ class MvpController extends ChangeNotifier {
       (item) =>
           item.date == row.date &&
           item.description.trim().toLowerCase() == description &&
-          item.amountPaise == row.amountPaise,
+          item.amountPaise == row.amountPaise &&
+          item.type == row.type,
     );
   }
 
   void prepareImport(List<CsvImportRow> rows) {
-    final seen = <(String, String, int)>{};
+    final seen = <(String, String, int, String)>{};
     for (final row in rows) {
       final key = (
         row.date,
         row.description.trim().toLowerCase(),
         row.amountPaise,
+        row.type,
       );
       final repeatedInFile = !seen.add(key);
       row.duplicate = repeatedInFile || isDuplicate(row);
-      row.category = classifyCategory(row.description);
-      row.priority = classifyPriority(row.description);
+      row.category = row.type == 'Expense'
+          ? classifyCategory(row.description)
+          : 'Other';
+      row.priority = row.type == 'Expense'
+          ? classifyPriority(row.description)
+          : 'Unclassified';
       if (row.duplicate) row.included = false;
     }
   }

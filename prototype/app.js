@@ -36,7 +36,7 @@ function profileFields(details) {
 }
 
 function registration() {
-  return `<div class="onboarding-wrap"><div class="onboarding-brand"><span class="brand-icon">f<span>.</span></span><strong>finadvisor</strong></div>
+  return `<div class="onboarding-wrap"><div class="onboarding-brand"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="white" stroke-width="1.5"/><path d="M16 5 21 19 16 16 11 19Z" fill="#c6e0a9"/><path d="m16 27 5-12-5 3-5-3Z" fill="white"/></svg></span><strong>TrueNorthSpend</strong></div>
   <section class="panel onboarding-panel"><p class="eyebrow">WELCOME TO FINADVISOR</p><h1>A little more clarity,<br>starting here.</h1><p class="onboarding-intro">Create a fictional profile to preview how getting started could feel.</p>
   <div class="info-box"><strong>Demo only: do not enter real information.</strong> Profile details are unverified and remain in browser memory until refresh. The real Android app and its security are not implemented.</div>
   <form id="register-form">${profileFields({ email: "alex@example.com", phone: "0000000000" })}

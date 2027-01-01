@@ -1,10 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:local_auth/local_auth.dart';
 
 export 'models.dart';
 export 'repositories.dart';
 
+import 'input_methods.dart';
 import 'models.dart';
 import 'repositories.dart';
 
@@ -29,14 +33,15 @@ class FinAdvisorScope extends InheritedNotifier<MvpController> {
   }
 }
 
-Future<void> _runDataChange(
+Future<bool> _runDataChange(
   BuildContext context,
   Future<void> Function() change,
 ) async {
   try {
     await change();
+    return true;
   } catch (_) {
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       const SnackBar(
         content: Text(
@@ -44,6 +49,7 @@ Future<void> _runDataChange(
         ),
       ),
     );
+    return false;
   }
 }
 
@@ -82,7 +88,9 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
   @override
   void initState() {
     super.initState();
-    controller = widget.controller ?? MvpController();
+    controller =
+        widget.controller ??
+        MvpController(deleteAttachments: LocalAudioInput.deleteAll);
     profileRepository = widget.profileRepository ?? LocalProfileRepository();
     controller.addListener(_onControllerChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -203,7 +211,7 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
       authenticated =
           await (widget.authenticate?.call() ??
               auth.authenticate(
-                localizedReason: 'Unlock your local FinAdvisor data',
+                localizedReason: 'Unlock your local TrueNorthSpend data',
                 biometricOnly: false,
                 sensitiveTransaction: true,
               ));
@@ -276,7 +284,7 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
                     const Icon(Icons.lock_outline, size: 48),
                     const SizedBox(height: 16),
                     const Text(
-                      'FinAdvisor is locked',
+                      'TrueNorthSpend is locked',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w600,
@@ -296,7 +304,7 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
     return FinAdvisorScope(
       controller: controller,
       child: MaterialApp(
-        title: 'FinAdvisor',
+        title: 'TrueNorthSpend',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           scaffoldBackgroundColor: _black,
@@ -365,9 +373,14 @@ class _TransactionDialogState extends State<TransactionDialog> {
   late final TextEditingController descriptionController;
   late final TextEditingController amountController;
   late final TextEditingController dateController;
+  late List<DemoAttachment> attachments;
+  final List<String> createdAttachmentIds = [];
   late String category;
   late String priority;
   late String type;
+  bool recording = false;
+  bool processingInput = false;
+  bool transcribing = false;
 
   @override
   void initState() {
@@ -389,6 +402,9 @@ class _TransactionDialogState extends State<TransactionDialog> {
     category = widget.initial?.category ?? 'Other';
     priority = widget.initial?.priority ?? 'Unclassified';
     type = widget.initial?.type ?? 'Expense';
+    attachments = List<DemoAttachment>.of(
+      widget.initial?.attachments ?? const [],
+    );
   }
 
   @override
@@ -397,6 +413,254 @@ class _TransactionDialogState extends State<TransactionDialog> {
     amountController.dispose();
     dateController.dispose();
     super.dispose();
+  }
+
+  void _showInputError(Object error) {
+    if (!mounted) return;
+    final message = switch (error) {
+      PlatformException(:final message, :final code) =>
+        message ?? 'Device input failed ($code).',
+      FormatException(:final message) => message,
+      _ => 'The input could not be processed locally.',
+    };
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _dictateTransaction() async {
+    setState(() {
+      processingInput = true;
+      transcribing = true;
+    });
+    try {
+      final draft = VoiceTransactionDraft.parse(
+        await LocalAudioInput.transcribe(),
+      );
+      if (!mounted) return;
+      descriptionController.text = draft.description;
+      if (draft.amount != null) amountController.text = draft.amount!;
+      if (draft.date != null) dateController.text = draft.date!;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Check the dictated fields before saving.'),
+        ),
+      );
+    } catch (error) {
+      if (error is! PlatformException || error.code != 'cancelled') {
+        _showInputError(error);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          processingInput = false;
+          transcribing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleVoiceNote() async {
+    setState(() => processingInput = true);
+    try {
+      if (recording) {
+        final id = await LocalAudioInput.stopRecording();
+        if (!mounted) {
+          await LocalAudioInput.delete(id);
+          return;
+        }
+        setState(() {
+          recording = false;
+          createdAttachmentIds.add(id);
+          attachments.add(
+            DemoAttachment(id: id, kind: 'audio', name: 'Voice note'),
+          );
+        });
+      } else {
+        await LocalAudioInput.startRecording();
+        if (mounted) setState(() => recording = true);
+      }
+    } catch (error) {
+      if (error is PlatformException && error.code == 'not_recording') {
+        if (mounted) setState(() => recording = false);
+      }
+      _showInputError(error);
+    } finally {
+      if (mounted) setState(() => processingInput = false);
+    }
+  }
+
+  Future<void> _uploadReceipt() async {
+    setState(() => processingInput = true);
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+      );
+      if (picked == null) return;
+      final buffer = BytesBuilder(copy: false);
+      await for (final chunk in picked.readAsByteStream()) {
+        if (buffer.length + chunk.length > 10 * 1024 * 1024) {
+          throw const FormatException(
+            'Receipt files must be 10 MB or smaller.',
+          );
+        }
+        buffer.add(chunk);
+      }
+      final bytes = buffer.takeBytes();
+      String recognizedText;
+      try {
+        recognizedText = await LocalReceiptOcr.recognize(bytes);
+      } catch (error) {
+        if (!mounted) return;
+        final keepWithoutScan = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Receipt scan unavailable'),
+            content: const Text(
+              'Keep an encrypted local copy attached without extracted fields?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Attach locally'),
+              ),
+            ],
+          ),
+        );
+        if (keepWithoutScan != true || !mounted) {
+          _showInputError(error);
+          return;
+        }
+        final id = await LocalAudioInput.storeAttachment(bytes, 'receipt');
+        if (!mounted) {
+          await LocalAudioInput.delete(id);
+          return;
+        }
+        createdAttachmentIds.add(id);
+        setState(
+          () => attachments.add(
+            DemoAttachment(id: id, kind: 'receipt', name: picked.name),
+          ),
+        );
+        return;
+      }
+      final draft = ReceiptTransactionDraft.parse(recognizedText);
+      if (!mounted) return;
+      var keepCopy = false;
+      final useFields = await showDialog<bool>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Review receipt scan'),
+            content: SizedBox(
+              width: 420,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  Text(
+                    'Suggested description: ${draft.description.isEmpty ? 'not detected' : draft.description}',
+                  ),
+                  Text('Suggested amount: ${draft.amount ?? 'not detected'}'),
+                  Text('Suggested date: ${draft.date ?? 'not detected'}'),
+                  const SizedBox(height: 12),
+                  const Text('Recognized text for checking:'),
+                  const SizedBox(height: 6),
+                  SelectableText(recognizedText),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: keepCopy,
+                    onChanged: (value) =>
+                        setDialogState(() => keepCopy = value ?? false),
+                    title: const Text('Keep an encrypted local receipt copy'),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Use suggestions'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (useFields != true || !mounted) return;
+      DemoAttachment? attachment;
+      if (keepCopy) {
+        final id = await LocalAudioInput.storeAttachment(bytes, 'receipt');
+        createdAttachmentIds.add(id);
+        attachment = DemoAttachment(id: id, kind: 'receipt', name: picked.name);
+      }
+      if (!mounted) {
+        if (attachment != null) await LocalAudioInput.delete(attachment.id);
+        return;
+      }
+      setState(() {
+        if (draft.description.isNotEmpty) {
+          descriptionController.text = draft.description;
+        }
+        if (draft.amount != null) amountController.text = draft.amount!;
+        if (draft.date != null) dateController.text = draft.date!;
+        if (attachment != null) attachments.add(attachment);
+      });
+    } catch (error) {
+      _showInputError(error);
+    } finally {
+      if (mounted) setState(() => processingInput = false);
+    }
+  }
+
+  Future<void> _playVoiceNote(String id) async {
+    try {
+      await LocalAudioInput.play(id);
+    } catch (error) {
+      _showInputError(error);
+    }
+  }
+
+  Future<void> _removeAttachment(DemoAttachment attachment) async {
+    if (createdAttachmentIds.contains(attachment.id)) {
+      try {
+        await LocalAudioInput.delete(attachment.id);
+        createdAttachmentIds.remove(attachment.id);
+      } catch (error) {
+        _showInputError(error);
+        return;
+      }
+    }
+    if (mounted) setState(() => attachments.remove(attachment));
+  }
+
+  Future<void> _cancel() async {
+    try {
+      if (transcribing) await LocalAudioInput.cancelTranscription();
+      if (recording) {
+        try {
+          final id = await LocalAudioInput.stopRecording();
+          await LocalAudioInput.delete(id);
+        } on PlatformException catch (error) {
+          if (error.code != 'not_recording') rethrow;
+        }
+        if (mounted) setState(() => recording = false);
+      }
+      for (final id in createdAttachmentIds) {
+        await LocalAudioInput.delete(id);
+      }
+      createdAttachmentIds.clear();
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      _showInputError(error);
+    }
   }
 
   @override
@@ -413,6 +677,63 @@ class _TransactionDialogState extends State<TransactionDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: processingInput ? null : _dictateTransaction,
+                    icon: const Icon(Icons.mic_none),
+                    label: const Text('Dictate fields'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: processingInput ? null : _toggleVoiceNote,
+                    icon: Icon(recording ? Icons.stop : Icons.mic),
+                    label: Text(
+                      recording ? 'Stop voice note' : 'Record voice note',
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: processingInput ? null : _uploadReceipt,
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: const Text('Scan receipt'),
+                  ),
+                ],
+              ),
+              const Text(
+                'Speech recognition and receipt scanning run on this device. '
+                'Use local files only.',
+              ),
+              ...attachments.map(
+                (attachment) => ListTile(
+                  dense: true,
+                  leading: Icon(
+                    attachment.kind == 'audio'
+                        ? Icons.graphic_eq
+                        : Icons.receipt_long_outlined,
+                  ),
+                  title: Text(
+                    attachment.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (attachment.kind == 'audio')
+                        IconButton(
+                          tooltip: 'Play voice note',
+                          onPressed: () => _playVoiceNote(attachment.id),
+                          icon: const Icon(Icons.play_arrow),
+                        ),
+                      IconButton(
+                        tooltip: 'Remove attachment',
+                        onPressed: () => _removeAttachment(attachment),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               TextFormField(
                 controller: descriptionController,
                 decoration: const InputDecoration(labelText: 'Description'),
@@ -507,33 +828,36 @@ class _TransactionDialogState extends State<TransactionDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
+        TextButton(onPressed: _cancel, child: const Text('Cancel')),
         FilledButton(
-          onPressed: () {
-            if (!formKey.currentState!.validate()) return;
-            final amount = DemoTransaction.parseAmountPaise(
-              amountController.text,
-            );
-            if (amount == null) return;
-            Navigator.pop(
-              context,
-              DemoTransaction(
-                id:
-                    widget.initial?.id ??
-                    '${DateTime.now().microsecondsSinceEpoch}',
-                description: descriptionController.text.trim(),
-                amountPaise: amount,
-                category: category,
-                priority: priority,
-                date: dateController.text.trim(),
-                type: type,
-                source: widget.initial?.source ?? 'Manual',
-              ),
-            );
-          },
+          onPressed: recording || processingInput
+              ? null
+              : () {
+                  if (!formKey.currentState!.validate()) return;
+                  final amount = DemoTransaction.parseAmountPaise(
+                    amountController.text,
+                  );
+                  if (amount == null) return;
+                  Navigator.pop(
+                    context,
+                    DemoTransaction(
+                      id:
+                          widget.initial?.id ??
+                          '${DateTime.now().microsecondsSinceEpoch}',
+                      description: descriptionController.text.trim(),
+                      amountPaise: amount,
+                      category: category,
+                      priority: priority,
+                      date: dateController.text.trim(),
+                      type: type,
+                      source: widget.initial?.source ?? 'Manual',
+                      importId: widget.initial?.importId,
+                      attachments: List<DemoAttachment>.unmodifiable(
+                        attachments,
+                      ),
+                    ),
+                  );
+                },
           child: const Text('Save'),
         ),
       ],
@@ -542,9 +866,14 @@ class _TransactionDialogState extends State<TransactionDialog> {
 }
 
 class CsvReviewDialog extends StatefulWidget {
-  const CsvReviewDialog({super.key, required this.result});
+  const CsvReviewDialog({
+    super.key,
+    required this.result,
+    this.title = 'Review CSV import',
+  });
 
   final CsvParseResult result;
+  final String title;
 
   @override
   State<CsvReviewDialog> createState() => _CsvReviewDialogState();
@@ -555,7 +884,7 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
   Widget build(BuildContext context) {
     final result = widget.result;
     return AlertDialog(
-      title: const Text('Review CSV import'),
+      title: Text(widget.title),
       content: SizedBox(
         width: 420,
         child: result.errors.isNotEmpty
@@ -563,7 +892,8 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
                 shrinkWrap: true,
                 children: [
                   const Text(
-                    'Correct or replace the file. Invalid rows were not imported.',
+                    'This file is invalid. No transactions were imported. '
+                    'Correct or replace the file.',
                   ),
                   const SizedBox(height: 8),
                   ...result.errors.map((error) => Text(error)),
@@ -579,7 +909,7 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
                     },
                     title: Text(row.description),
                     subtitle: Text(
-                      '${row.date} · ${row.category} · ${row.priority}${row.duplicate ? ' · Possible duplicate' : ''}',
+                      '${row.date} · ${row.type} · ${row.category} · ${row.priority}${row.duplicate ? ' · Possible duplicate' : ''}',
                     ),
                     secondary: SizedBox(
                       width: 150,
@@ -669,6 +999,7 @@ class _CsvColumnMappingDialogState extends State<CsvColumnMappingDialog> {
   late int? dateColumn;
   late int? descriptionColumn;
   late int? amountColumn;
+  late int? typeColumn;
 
   @override
   void initState() {
@@ -680,6 +1011,7 @@ class _CsvColumnMappingDialogState extends State<CsvColumnMappingDialog> {
       'merchant',
     });
     amountColumn = _suggestColumn({'amount'});
+    typeColumn = _suggestColumn({'type', 'transaction type'});
   }
 
   int? _suggestColumn(Set<String> names) {
@@ -717,9 +1049,42 @@ class _CsvColumnMappingDialogState extends State<CsvColumnMappingDialog> {
     );
   }
 
+  Widget _typeColumnDropdown() {
+    return DropdownButtonFormField<int?>(
+      isExpanded: true,
+      initialValue: typeColumn,
+      decoration: const InputDecoration(
+        labelText: 'Transaction type (optional)',
+      ),
+      items: [
+        const DropdownMenuItem<int?>(
+          value: null,
+          child: Text('Not present — use Expense'),
+        ),
+        ...widget.headers.indexed.map(
+          (entry) => DropdownMenuItem<int?>(
+            value: entry.$1,
+            child: Text(
+              '${entry.$2.trim().isEmpty ? 'Unnamed' : entry.$2} '
+              '(Column ${entry.$1 + 1})',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ],
+      onChanged: (value) => setState(() => typeColumn = value),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final columns = [dateColumn, descriptionColumn, amountColumn];
+    final columns = [
+      dateColumn,
+      descriptionColumn,
+      amountColumn,
+      if (typeColumn != null) typeColumn,
+    ];
     final canContinue =
         columns.every((column) => column != null) &&
         columns.toSet().length == columns.length;
@@ -731,8 +1096,10 @@ class _CsvColumnMappingDialogState extends State<CsvColumnMappingDialog> {
           shrinkWrap: true,
           children: [
             const Text(
-              'Choose the date, description, and positive INR expense columns. '
-              'Dates must use YYYY-MM-DD. Other columns are ignored.',
+              'Choose date, description, and positive INR amount columns. '
+              'Optionally map Expense, Transfer, or Refund; unknown types '
+              'are rejected. Dates must use YYYY-MM-DD. Budgets are set in '
+              'the app, not imported as transactions.',
             ),
             const SizedBox(height: 8),
             _columnDropdown(
@@ -750,6 +1117,7 @@ class _CsvColumnMappingDialogState extends State<CsvColumnMappingDialog> {
               value: amountColumn,
               onChanged: (value) => setState(() => amountColumn = value),
             ),
+            _typeColumnDropdown(),
           ],
         ),
       ),
@@ -766,6 +1134,7 @@ class _CsvColumnMappingDialogState extends State<CsvColumnMappingDialog> {
                     date: dateColumn!,
                     description: descriptionColumn!,
                     amount: amountColumn!,
+                    type: typeColumn,
                   ),
                 )
               : null,
@@ -1052,7 +1421,7 @@ class _ProfilePageState extends State<ProfilePage> {
           await (widget.authenticate?.call() ??
               auth.authenticate(
                 localizedReason:
-                    'Confirm device access to change FinAdvisor app lock',
+                    'Confirm device access to change TrueNorthSpend app lock',
               ));
     } catch (_) {
       authenticated = false;
@@ -1101,7 +1470,7 @@ class _ProfilePageState extends State<ProfilePage> {
           await (widget.authenticate?.call() ??
               auth.authenticate(
                 localizedReason:
-                    'Confirm deletion of all local FinAdvisor data',
+                    'Confirm deletion of all local TrueNorthSpend data',
               ));
     } catch (_) {
       authenticated = false;
@@ -1299,7 +1668,13 @@ class _DemoHomeState extends State<DemoHome> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('finadvisor'),
+        title: const Row(
+          children: [
+            Icon(Icons.explore_rounded, color: _blue),
+            SizedBox(width: 8),
+            Text('TrueNorthSpend'),
+          ],
+        ),
         actions: const [
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
@@ -1568,7 +1943,9 @@ class OverviewPage extends StatelessWidget {
             child: ListTile(
               leading: Icon(Icons.receipt_long_outlined),
               title: Text('No transactions yet'),
-              subtitle: Text('Add an expense or review a local CSV.'),
+              subtitle: Text(
+                'Add an expense or import a local CSV/PDF statement.',
+              ),
             ),
           )
         else
@@ -1580,7 +1957,9 @@ class OverviewPage extends StatelessWidget {
                     (item) => ListTile(
                       leading: const Icon(Icons.receipt_long_outlined),
                       title: Text(item.description),
-                      subtitle: Text('${item.category} · ${item.priority}'),
+                      subtitle: Text(
+                        '${item.type} · ${item.category} · ${item.priority}',
+                      ),
                       trailing: Text(item.amountText),
                     ),
                   )
@@ -1607,11 +1986,29 @@ class _ActivityPageState extends State<ActivityPage> {
   Future<void> addTransaction(MvpController controller) async {
     final result = await showDialog<DemoTransaction>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => const TransactionDialog(),
     );
     if (result == null) return;
     if (!mounted) return;
-    await _runDataChange(context, () => controller.add(result));
+    final saved = await _runDataChange(context, () => controller.add(result));
+    if (!saved) {
+      for (final attachment in result.attachments) {
+        try {
+          await LocalAudioInput.delete(attachment.id);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'The transaction was not saved and an attachment needs cleanup.',
+                ),
+              ),
+            );
+          }
+        }
+      }
+    }
   }
 
   Future<void> editTransaction(
@@ -1620,11 +2017,58 @@ class _ActivityPageState extends State<ActivityPage> {
   ) async {
     final result = await showDialog<DemoTransaction>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => TransactionDialog(initial: transaction),
     );
     if (result == null) return;
     if (!mounted) return;
-    await _runDataChange(context, () => controller.replace(result));
+    final saved = await _runDataChange(
+      context,
+      () => controller.replace(result),
+    );
+    if (!saved) {
+      final originalIds = transaction.attachments
+          .map((attachment) => attachment.id)
+          .toSet();
+      for (final attachment in result.attachments) {
+        if (!originalIds.contains(attachment.id)) {
+          try {
+            await LocalAudioInput.delete(attachment.id);
+          } catch (_) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'The edit was not saved and an attachment needs cleanup.',
+                  ),
+                ),
+              );
+            }
+          }
+        }
+      }
+      return;
+    }
+    final retainedIds = result.attachments
+        .map((attachment) => attachment.id)
+        .toSet();
+    for (final attachment in transaction.attachments) {
+      if (!retainedIds.contains(attachment.id)) {
+        try {
+          await LocalAudioInput.delete(attachment.id);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Transaction saved, but an attachment could not be deleted.',
+                ),
+              ),
+            );
+          }
+        }
+      }
+    }
   }
 
   Future<void> deleteTransaction(
@@ -1634,7 +2078,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Delete expense?'),
+        title: const Text('Delete transaction?'),
         content: Text('Delete "${transaction.description}"?'),
         actions: [
           TextButton(
@@ -1649,20 +2093,54 @@ class _ActivityPageState extends State<ActivityPage> {
       ),
     );
     if (confirmed == true && mounted) {
-      await _runDataChange(context, () => controller.remove(transaction.id));
+      final removed = await _runDataChange(
+        context,
+        () => controller.remove(transaction.id),
+      );
+      if (removed) {
+        for (final attachment in transaction.attachments) {
+          try {
+            await LocalAudioInput.delete(attachment.id);
+          } catch (_) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Transaction deleted, but an attachment could not be deleted.',
+                  ),
+                ),
+              );
+            }
+          }
+        }
+      }
     }
   }
 
-  Future<void> importCsv(MvpController controller) async {
+  Future<void> importTransactions(MvpController controller) async {
     CsvParseResult parsed;
+    var isPdf = false;
     try {
       final picked = await FilePicker.pickFile(
         type: FileType.custom,
-        allowedExtensions: const ['csv'],
+        allowedExtensions: const ['csv', 'pdf'],
       );
       if (picked == null) return;
-      parsed = await CsvImportParser.parseStream(picked.readAsByteStream());
-      if (parsed.requiresColumnMapping) {
+      isPdf = picked.name.toLowerCase().endsWith('.pdf');
+      if (isPdf) {
+        final buffer = BytesBuilder(copy: false);
+        await for (final chunk in picked.readAsByteStream()) {
+          if (buffer.length + chunk.length > 10 * 1024 * 1024) {
+            throw const FormatException('PDF files must be 10 MB or smaller.');
+          }
+          buffer.add(chunk);
+        }
+        final text = await LocalStatementPdfOcr.recognize(buffer.takeBytes());
+        parsed = PdfStatementParser.parse(text);
+      } else {
+        parsed = await CsvImportParser.parseStream(picked.readAsByteStream());
+      }
+      if (!isPdf && parsed.requiresColumnMapping) {
         if (!mounted) return;
         final mapping = await showDialog<CsvColumnMapping>(
           context: context,
@@ -1671,10 +2149,19 @@ class _ActivityPageState extends State<ActivityPage> {
         if (mapping == null || !mounted) return;
         parsed = CsvImportParser.mapColumns(parsed, mapping);
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not read the selected CSV file.')),
+        SnackBar(
+          content: Text(
+            error is FormatException
+                ? error.message
+                : isPdf
+                ? 'Could not read the PDF. Use an unencrypted PDF with '
+                      'complete transaction rows on three pages or fewer.'
+                : 'Could not read the selected CSV file.',
+          ),
+        ),
       );
       return;
     }
@@ -1684,10 +2171,14 @@ class _ActivityPageState extends State<ActivityPage> {
       context: context,
       builder: (_) => CsvReviewDialog(
         result: CsvParseResult(rows: parsed.rows, errors: parsed.errors),
+        title: isPdf ? 'Review PDF import' : 'Review CSV import',
       ),
     );
     if (!mounted || result == null || result.isEmpty) return;
-    await _runDataChange(context, () => controller.importRows(result));
+    await _runDataChange(
+      context,
+      () => controller.importRows(result, source: isPdf ? 'PDF' : 'CSV'),
+    );
   }
 
   Future<void> undoLatestImport(MvpController controller) async {
@@ -1696,7 +2187,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Undo latest CSV import?'),
+        title: const Text('Undo latest import?'),
         content: const Text(
           'Imported rows from this import will be removed. Manual transactions and edits to other rows are preserved.',
         ),
@@ -1796,16 +2287,18 @@ class _ActivityPageState extends State<ActivityPage> {
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: () => importCsv(controller),
+            onPressed: () => importTransactions(controller),
             icon: const Icon(Icons.upload_file_outlined),
-            label: const Text('Import local CSV'),
+            label: const Text('Import CSV or PDF statement'),
           ),
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
-              'The system picker may show cloud-backed files. Choose only a '
-              'local fictional CSV; supported rows are dated positive INR '
-              'expenses.',
+              'Choose a local file. PDF statements must use one transaction '
+              'per line, start each row with YYYY-MM-DD, and include a '
+              'description and positive INR amount; type is optional. '
+              'Unclassified fields use app defaults. Invalid PDF rows reject '
+              'the whole file. Budgets are set separately.',
             ),
           ),
           if (controller.importIds.isNotEmpty) ...[
@@ -1813,7 +2306,7 @@ class _ActivityPageState extends State<ActivityPage> {
             OutlinedButton.icon(
               onPressed: () => undoLatestImport(controller),
               icon: const Icon(Icons.undo),
-              label: const Text('Undo latest CSV import'),
+              label: const Text('Undo latest import'),
             ),
           ],
           const SizedBox(height: 12),

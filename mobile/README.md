@@ -1,6 +1,6 @@
-# FinAdvisor Flutter demo
+# TrueNorthSpend Flutter demo
 
-This Android-first Flutter project contains a fictional MVP demo for profile, manual transaction, secure-storage, and CSV import flows. Do not enter real personal or financial data. The encrypted financial database, app-lock policy, migration strategy, independent security assessment, real statement adapters, and production financial calculations are not implemented.
+This Android-first Flutter project is branded **TrueNorthSpend** and contains fictional-data demo flows for profile, manual transactions, audio input, receipt scans, and CSV import. Do not enter real personal or financial data. The encrypted financial database, app-lock policy, migration strategy, independent security assessment, real statement adapters, and production financial calculations are not implemented. The repository and Android application ID retain their earlier FinAdvisor identifiers.
 
 The Flutter app uses a black `#000000` background with navy `#142D4E` surfaces, blue `#2563EB` actions, and white `#FFFFFF` text and highlights. The summary card blends navy into blue. Rounded cards and restrained styling use the reference as broad visual direction without copying its specific layout or artwork.
 
@@ -48,7 +48,13 @@ The same Activity foundation now persists the transaction list through `flutter_
 
 Emulator verification confirmed Android secure preferences contained `finadvisor_demo_transactions`; after force-stop and relaunch, Activity reloaded a persisted `₹125.50` entry with category/priority classification.
 
-CSV import uses the local `.csv` file picker, 100 KB and 1000-row limits, exact paise conversion, invalid-row reporting, duplicate review, and review-before-add UI. It accepts the documented `date,description,amount` header or lets the user map three distinct columns for date, description, and positive INR amount. Mapped dates must remain ISO `YYYY-MM-DD`; other fields are ignored. The picker may expose cloud-backed providers, so the UI warns users to choose only local fictional files. Account/currency interpretation and bank-format, transfer, and refund reconciliation remain future work.
+Audio dictation uses Android's on-device speech recognition only and requires Android 12+ plus an installed on-device recognizer. There is no online fallback. Voice notes are limited to 60 seconds/8 MB, encrypted at rest using Android Keystore AES-GCM, and can be played or removed from the transaction form. Recording temporarily uses an app-private cache file; no forensic secure-erasure claim is made.
+
+Receipt upload accepts JPG/JPEG/PNG/WebP images and PDF files up to 10 MB. A bundled Latin-script ML Kit model extracts text on device; at most three PDF pages are scanned, and the user reviews suggested fields and the recognized text before saving. Keeping the original is optional, defaults off, and stores an encrypted local copy. The OS picker can expose cloud-backed providers, so choose a local fictional file.
+
+Transaction import supports local CSV files and PDF statements. PDF statements are locally OCR-scanned (up to three pages, 10 MB), and each transaction must be on its own line beginning with an ISO `YYYY-MM-DD` date followed by a description and positive INR amount; an optional type must be Expense, Transfer, or Refund. Any invalid or missing required field rejects the entire PDF with row-level errors. Category and priority default to Other and Unclassified, respectively. Both formats show a review-before-add UI, duplicate checks, and undoable import provenance. CSV retains the 100 KB and 1000-row limits, exact paise conversion, and optional column mapping. Income/Salary is rejected; budgets are set separately in the app. Transfers/refunds remain unlinked and are not automatically reconciled. The picker may expose cloud-backed providers, so choose only local fictional files.
+
+Latest validation: `flutter analyze --no-pub` reports no issues, 48 widget tests pass, and the release-variant APK build code is 4009. The APK is signed with the Android debug certificate; physical-device and new OCR-flow testing remain outstanding.
 
 Phase 2 is incomplete. Import review selections persist, repeated rows are flagged, and dashboard/budget gross expenses are limited to the current month; transfers, refunds, and invalid/undated rows are excluded. CSV rows now retain import provenance and the Activity screen offers confirmed undo for the latest import without removing manual transactions or unrelated edits. Import mapping, refund reconciliation, and full acceptance remain open.
 

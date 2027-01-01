@@ -1,4 +1,4 @@
-# FinAdvisor
+# TrueNorthSpend
 
 Android-first, local-only personal finance advisor prototype.
 
@@ -10,15 +10,19 @@ Repository: [Chandana28/FinAdvisor](https://github.com/Chandana28/FinAdvisor) (p
 
 Do not use real personal or financial data. The browser prototype and Flutter UI are demos, not secure financial applications. No license to reuse this project is specified.
 
+The app branding is now **TrueNorthSpend**. The public GitHub repository and internal Android application ID have not been renamed.
+
 ## Experience direction
 
-FinAdvisor should help people feel, “I understand my money better, and I know what to do next.” The Flutter UI uses a **Black `#000000` background, Navy `#142D4E` surfaces, Blue `#2563EB` accents, and White `#FFFFFF` text**, with calm and accurate financial language and a **Your financial wellbeing** section with progress only when real user data supports it. Gentle motion should respect reduced-motion preferences; no guilt, daily streaks, or pressure notifications. These are product requirements, not all implemented demo features; see [Requirements.md](Requirements.md).
+TrueNorthSpend should help people feel, “I understand my money better, and I know what to do next.” The Flutter UI uses a **Black `#000000` background, Navy `#142D4E` surfaces, Blue `#2563EB` accents, and White `#FFFFFF` text**, with calm and accurate financial language and a **Your financial wellbeing** section with progress only when real user data supports it. Gentle motion should respect reduced-motion preferences; no guilt, daily streaks, or pressure notifications. These are product requirements, not all implemented demo features; see [Requirements.md](Requirements.md).
 
 ## Review the UI
 
 Open [the browser prototype](prototype/index.html) in a modern browser. No installation or server is required. Register with its prefilled fictional details, navigate the screens, add a demo expense, edit/delete the demo profile, and review sample imports.
 
 For CSV import, select [the fictional sample](prototype/sample-expenses.csv). See the [prototype guide](prototype/README.md) for the supported format and limitations.
+
+The Android demo also offers device-local voice dictation, encrypted voice notes, on-device receipt text recognition for images/PDFs, and reviewable CSV imports for expenses, transfers, and refunds. Budgets remain separate in-app settings. Speech recognition requires Android 12+ with an available on-device recognizer; receipt OCR uses a bundled Latin-script model. These workflows have not been physically device-tested and do not provide automatic transfer/refund reconciliation.
 
 ## Delivery progress
 
@@ -29,7 +33,7 @@ For CSV import, select [the fictional sample](prototype/sample-expenses.csv). Se
 | [~] 2. MVP build | Incomplete | Demo foundations include generic CSV column mapping; account/currency interpretation, reconciliation, correctness, reliability, and acceptance requirements remain open. |
 | [~] 3. Hardening and pilot | In progress | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
-| [ ] 5. Expansion | Not started | Each PDF/OCR, format, platform, backup, or local-AI feature has a separate accepted gate. |
+| [ ] 5. Expansion | Not started | Statement PDF parsing, broader OCR/formats, platforms, backup, and local AI each require separate acceptance gates. |
 
 Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
@@ -94,7 +98,8 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
 ### Phase 5: Expansion
 
-- [ ] PDF and receipt OCR only after separate feasibility approval.
+- [x] Receipt OCR proof of concept uses a bundled on-device model; physical-device quality/security checks remain open.
+- [ ] Statement PDF parsing, broader OCR, and receipt-linking expansion require separate feasibility and acceptance gates.
 - [ ] Additional statement formats and platforms.
 - [ ] Portable backup or local AI only after explicit privacy/security gates.
 
@@ -113,7 +118,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis is clean and 40 tests pass. A universal debug installer (build code 4005) was generated for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed and intended only for fictional-data testing. It has not been installed on a physical phone. On an API 36 emulator, Android reported the activity's `SECURE` flag, direct screenshots were blank, and recent-apps showed no app content; the accessibility hierarchy remained present. For APK installation steps and validation limits, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+Flutter analysis is clean and 43 tests pass. A universal debug installer (build code 4005) was generated for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed and intended only for fictional-data testing. It has not been installed on a physical phone. On an API 36 emulator, Android reported the activity's `SECURE` flag, direct screenshots were blank, and recent-apps showed no app content; the accessibility hierarchy remained present. For APK installation steps and validation limits, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
 
 ## Product documentation
 

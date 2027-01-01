@@ -1,4 +1,4 @@
-# FinAdvisor UI prototype
+# TrueNorthSpend UI prototype
 
 Open `index.html` in a modern browser. No installation, server, or network access is required.
 

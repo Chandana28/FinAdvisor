@@ -36,6 +36,26 @@ class DemoProfile {
   }
 }
 
+class DemoAttachment {
+  const DemoAttachment({
+    required this.id,
+    required this.kind,
+    required this.name,
+  });
+
+  final String id;
+  final String kind;
+  final String name;
+
+  Map<String, String> toJson() => {'id': id, 'kind': kind, 'name': name};
+
+  factory DemoAttachment.fromJson(Map<String, dynamic> json) => DemoAttachment(
+    id: json['id'] as String,
+    kind: json['kind'] as String,
+    name: json['name'] as String,
+  );
+}
+
 class DemoTransaction {
   const DemoTransaction({
     required this.id,
@@ -47,6 +67,7 @@ class DemoTransaction {
     this.type = 'Expense',
     this.source = 'Manual',
     this.importId,
+    this.attachments = const [],
   });
 
   final String id;
@@ -58,6 +79,7 @@ class DemoTransaction {
   final String type;
   final String source;
   final String? importId;
+  final List<DemoAttachment> attachments;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -69,6 +91,9 @@ class DemoTransaction {
     'type': type,
     'source': source,
     if (importId != null) 'importId': importId,
+    'attachments': attachments
+        .map((attachment) => attachment.toJson())
+        .toList(),
   };
 
   factory DemoTransaction.fromJson(Map<String, dynamic> json) {
@@ -82,6 +107,12 @@ class DemoTransaction {
       type: json['type'] as String? ?? 'Expense',
       source: json['source'] as String? ?? 'Manual',
       importId: json['importId'] as String?,
+      attachments: (json['attachments'] as List<dynamic>? ?? []).map((value) {
+        if (value is! Map<String, dynamic>) {
+          throw const FormatException('Invalid transaction attachment');
+        }
+        return DemoAttachment.fromJson(value);
+      }).toList(),
     );
   }
 
@@ -93,6 +124,7 @@ class DemoTransaction {
     String? date,
     String? type,
     String? importId,
+    List<DemoAttachment>? attachments,
   }) {
     return DemoTransaction(
       id: id,
@@ -104,13 +136,19 @@ class DemoTransaction {
       type: type ?? this.type,
       source: source,
       importId: importId,
+      attachments: attachments ?? this.attachments,
     );
   }
 
   String get amountText {
     final rupees = amountPaise ~/ 100;
     final paise = amountPaise % 100;
-    return '${type == 'Income' ? '+' : '−'} ₹$rupees.${paise.toString().padLeft(2, '0')}';
+    final sign = switch (type) {
+      'Income' || 'Refund' => '+',
+      'Transfer' => '↔',
+      _ => '−',
+    };
+    return '$sign ₹$rupees.${paise.toString().padLeft(2, '0')}';
   }
 
   static int? parseAmountPaise(String? value) {
@@ -142,6 +180,7 @@ class CsvImportRow {
     required this.amountPaise,
     this.category = 'Other',
     this.priority = 'Unclassified',
+    this.type = 'Expense',
     this.included = true,
   });
 
@@ -150,6 +189,7 @@ class CsvImportRow {
   final int amountPaise;
   String category;
   String priority;
+  String type;
   bool included;
   bool duplicate = false;
 }
@@ -185,11 +225,13 @@ class CsvColumnMapping {
     required this.date,
     required this.description,
     required this.amount,
+    this.type,
   });
 
   final int date;
   final int description;
   final int amount;
+  final int? type;
 }
 
 class CsvImportParser {
@@ -206,10 +248,7 @@ class CsvImportParser {
     return parse(buffer.takeBytes());
   }
 
-  static CsvParseResult parse(
-    List<int> bytes, {
-    CsvColumnMapping? mapping,
-  }) {
+  static CsvParseResult parse(List<int> bytes, {CsvColumnMapping? mapping}) {
     if (bytes.length > maxBytes) {
       return CsvParseResult(rows: [], errors: ['File exceeds 100 KB']);
     }
@@ -295,7 +334,12 @@ class CsvImportParser {
     List<_CsvRecord> records,
     CsvColumnMapping mapping,
   ) {
-    final columns = [mapping.date, mapping.description, mapping.amount];
+    final columns = [
+      mapping.date,
+      mapping.description,
+      mapping.amount,
+      if (mapping.type != null) mapping.type!,
+    ];
     if (columns.toSet().length != columns.length ||
         columns.any((column) => column < 0 || column >= header.length)) {
       return CsvParseResult(
@@ -314,6 +358,9 @@ class CsvImportParser {
       final date = record.fields[mapping.date].trim();
       final description = record.fields[mapping.description].trim();
       final amount = record.fields[mapping.amount].trim();
+      final type = mapping.type == null
+          ? 'Expense'
+          : _transactionType(record.fields[mapping.type!].trim());
       var valid = true;
       if (!DemoTransaction.isValidDate(date)) {
         errors.add('Row ${record.line}: invalid date');
@@ -328,17 +375,37 @@ class CsvImportParser {
         errors.add('Row ${record.line}: invalid amount');
         valid = false;
       }
-      if (valid && paise != null) {
+      if (type == null) {
+        errors.add(
+          'Row ${record.line}: transaction type must be Expense, Transfer, or Refund',
+        );
+        valid = false;
+      }
+      if (valid && paise != null && type != null) {
         rows.add(
           CsvImportRow(
             date: date,
             description: description,
             amountPaise: paise,
+            type: type,
           ),
         );
       }
     }
     return CsvParseResult(rows: rows, errors: errors, headers: header);
+  }
+
+  static String? _transactionType(String value) {
+    switch (value.toLowerCase()) {
+      case 'expense':
+        return 'Expense';
+      case 'transfer':
+        return 'Transfer';
+      case 'refund':
+        return 'Refund';
+      default:
+        return null;
+    }
   }
 
   static List<_CsvRecord> _parseRecords(String text) {
@@ -395,4 +462,164 @@ class _CsvRecord {
 
   final int line;
   final List<String> fields;
+}
+
+class PdfStatementParser {
+  static const maxRows = 1000;
+
+  static CsvParseResult parse(String text) {
+    final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final rows = <CsvImportRow>[];
+    final errors = <String>[];
+    var candidateRows = 0;
+    final lines = normalized.split('\n');
+
+    for (var index = 0; index < lines.length; index++) {
+      final line = lines[index].trim();
+      final dateMatch = RegExp(
+        r'^(\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4})(?=$|[\s,|\t])',
+      ).firstMatch(line);
+      if (dateMatch == null) continue;
+
+      candidateRows++;
+      if (candidateRows > maxRows) {
+        errors.add('PDF exceeds $maxRows transactions');
+        break;
+      }
+
+      final rowNumber = index + 1;
+      final date = dateMatch.group(1)!;
+      final fields = _parseFields(line.substring(dateMatch.end).trim());
+      var valid = true;
+
+      if (!DemoTransaction.isValidDate(date)) {
+        errors.add('PDF row $rowNumber: date must use YYYY-MM-DD');
+        valid = false;
+      }
+      if (fields == null) {
+        errors.add(
+          'PDF row $rowNumber: expected a description and positive INR amount',
+        );
+        continue;
+      }
+
+      final description = fields.description.trim();
+      if (description.isEmpty || description.length > 100) {
+        errors.add('PDF row $rowNumber: invalid description');
+        valid = false;
+      }
+
+      final normalizedAmount = fields.amount
+          .replaceFirst(
+            RegExp(r'^(?:₹|INR|Rs\.?)\s*', caseSensitive: false),
+            '',
+          )
+          .replaceAll(',', '')
+          .trim();
+      final amountPaise = DemoTransaction.parseAmountPaise(normalizedAmount);
+      if (amountPaise == null) {
+        errors.add('PDF row $rowNumber: amount must be positive INR');
+        valid = false;
+      }
+
+      final type = fields.type == null
+          ? 'Expense'
+          : CsvImportParser._transactionType(fields.type!.trim());
+      if (type == null) {
+        errors.add(
+          'PDF row $rowNumber: type must be Expense, Transfer, or Refund',
+        );
+        valid = false;
+      }
+
+      if (valid && amountPaise != null && type != null) {
+        rows.add(
+          CsvImportRow(
+            date: date,
+            description: description,
+            amountPaise: amountPaise,
+            type: type,
+          ),
+        );
+      }
+    }
+
+    if (candidateRows == 0) {
+      errors.add(
+        'PDF has no transaction rows. Each row must start with an ISO date, '
+        'description, and positive INR amount.',
+      );
+    }
+    if (errors.isNotEmpty) {
+      return CsvParseResult(rows: [], errors: errors);
+    }
+    return CsvParseResult(rows: rows, errors: const []);
+  }
+
+  static _PdfStatementFields? _parseFields(String value) {
+    final separator = value.contains('|')
+        ? '|'
+        : value.contains('\t')
+        ? '\t'
+        : value.contains(',')
+        ? ','
+        : null;
+    if (separator == null) return _parseSpaceSeparatedFields(value);
+
+    final parts = value.split(separator).map((part) => part.trim()).toList();
+    if (parts.isNotEmpty && parts.first.isEmpty) parts.removeAt(0);
+    while (parts.isNotEmpty && parts.last.isEmpty) {
+      parts.removeLast();
+    }
+    if (parts.length < 2) return null;
+
+    String? type;
+    if (parts.length >= 3 && _isTypeToken(parts.last)) {
+      type = parts.removeLast();
+    }
+    if (parts.length < 2) return null;
+    final amount = parts.removeLast();
+    final description = parts.join(separator).trim();
+    return _PdfStatementFields(
+      description: description,
+      amount: amount,
+      type: type,
+    );
+  }
+
+  static _PdfStatementFields? _parseSpaceSeparatedFields(String value) {
+    var remaining = value.trim();
+    String? type;
+    final typeMatch = RegExp(r'^(.*\S)\s+([A-Za-z]+)$').firstMatch(remaining);
+    if (typeMatch != null) {
+      remaining = typeMatch.group(1)!;
+      type = typeMatch.group(2);
+    }
+
+    final amountMatch = RegExp(
+      r'^(.*?)\s+((?:₹\s*|INR\s*|Rs\.?\s*)?[\d][\d,]*(?:\.\d{1,2})?)$',
+      caseSensitive: false,
+    ).firstMatch(remaining);
+    if (amountMatch == null) return null;
+    return _PdfStatementFields(
+      description: amountMatch.group(1)!.trim(),
+      amount: amountMatch.group(2)!.trim(),
+      type: type,
+    );
+  }
+
+  static bool _isTypeToken(String value) =>
+      RegExp(r'^[A-Za-z]+$').hasMatch(value);
+}
+
+class _PdfStatementFields {
+  const _PdfStatementFields({
+    required this.description,
+    required this.amount,
+    this.type,
+  });
+
+  final String description;
+  final String amount;
+  final String? type;
 }
