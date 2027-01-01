@@ -22,7 +22,7 @@ Open [the browser prototype](prototype/index.html) in a modern browser. No insta
 
 For CSV import, select [the fictional sample](prototype/sample-expenses.csv). See the [prototype guide](prototype/README.md) for the supported format and limitations.
 
-The Android demo also offers device-local voice dictation, encrypted voice notes, on-device receipt text recognition for images/PDFs, and reviewable CSV imports for expenses, transfers, and refunds. Budgets remain separate in-app settings. Speech recognition requires Android 12+ with an available on-device recognizer; receipt OCR uses a bundled Latin-script model. These workflows have not been physically device-tested and do not provide automatic transfer/refund reconciliation.
+The Android demo also offers device-local voice dictation, encrypted voice notes, on-device receipt text recognition for images/PDFs, and reviewable CSV imports for expenses, transfers, and refunds. Budgets remain separate in-app settings. Speech recognition requires Android 12+ with an available on-device recognizer; receipt OCR uses a bundled Latin-script model. These workflows have not been physically device-tested; transfers are not auto-matched, and refunds intentionally remain unlinked and excluded from spending for MVP.
 
 ## Delivery progress
 
@@ -30,7 +30,7 @@ The Android demo also offers device-local voice dictation, encrypted voice notes
 |---|---|---|
 | [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
 | [x] 1. Prototype and feasibility | Complete | Browser and Flutter UI foundations, APK build, emulator launch, and Android feasibility verified. |
-| [~] 2. MVP build | Incomplete | Cash/UPI attribution and user-confirmed transfer linking are implemented; provider-specific UPI formats, refund-to-expense matching, broader reconciliation, and acceptance requirements remain open. |
+| [~] 2. MVP build | Incomplete | Cash/UPI attribution and user-confirmed transfer linking are implemented; provider-specific UPI formats, broader reconciliation, and acceptance requirements remain open. Refunds remain unlinked and excluded from spending for MVP. |
 | [~] 3. Hardening and pilot | In progress | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
 | [ ] 5. Expansion | Not started | Statement PDF parsing, broader OCR/formats, platforms, backup, and local AI each require separate acceptance gates. |
@@ -85,7 +85,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [~] Device authentication and local profile management: demo flows exist; authentication and deletion need testing.
 - [~] Manual transaction entry and editing: demo flows exist; failure and concurrency handling remain open.
 - [x] Exact paise conversion and fiction-only manual expense review implemented in the demo.
-- [~] CSV review/import: reviewed classifications and Cash/UPI account assignments persist, repeated rows are flagged, and imports have provenance plus confirmed undo; provider-specific formats and refund reconciliation remain open.
+- [~] CSV review/import: reviewed classifications and Cash/UPI account assignments persist, repeated rows are flagged, and imports have provenance plus confirmed undo; provider-specific formats remain open. Refund rows stay unlinked and excluded from spending for MVP.
 - [~] Deterministic classification and duplicate warnings exist. Transfer rows can be linked only after user confirmation when date, exact amount, direction, and Cash/UPI accounts match; linked transfers are excluded from income/expense totals.
 - [~] Dashboard and budgets use current-month gross expenses; transfers and unlinked refunds are excluded. A user-set monthly savings goal now drives recorded-data progress color and milestone titles; full reconciliation remains open.
 - [~] Account deletion supports interruption recovery in simulated storage tests; device and secure-erasure verification remain open.
