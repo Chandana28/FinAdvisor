@@ -262,6 +262,43 @@ void main() {
     expect(receipt.date, '2026-11-25');
   });
 
+  test(
+    'voice parsing preserves description spacing and extracts spoken fields',
+    () {
+      final voice = VoiceTransactionDraft.parse(
+        'I spent one hundred and twenty five rupees for Green Market yesterday',
+        referenceDate: DateTime(2027, 1, 2),
+      );
+
+      expect(voice.description, 'Green Market');
+      expect(voice.amount, '125');
+      expect(voice.date, '2027-01-01');
+
+      final digits = VoiceTransactionDraft.parse(
+        'Paid 250 on Fresh Market today',
+        referenceDate: DateTime(2027, 1, 2),
+      );
+      expect(digits.description, 'Fresh Market');
+      expect(digits.amount, '250');
+      expect(digits.date, '2027-01-02');
+
+      final bareDecimal = VoiceTransactionDraft.parse('Cafe 125.50');
+      expect(bareDecimal.description, 'Cafe');
+      expect(bareDecimal.amount, '125.50');
+
+      final namedDate = VoiceTransactionDraft.parse(
+        'Paid INR 40 at Cafe on 1st of January 2027',
+        referenceDate: DateTime(2027, 1, 2),
+      );
+      expect(namedDate.description, 'Cafe');
+      expect(namedDate.amount, '40');
+      expect(namedDate.date, '2027-01-01');
+
+      final descriptionOnly = VoiceTransactionDraft.parse('FreshMarket');
+      expect(descriptionOnly.description, 'Fresh Market');
+    },
+  );
+
   test('CSV parser accepts exact header and paise values', () {
     final result = CsvImportParser.parse(
       utf8.encode(
@@ -280,14 +317,19 @@ void main() {
     final result = PdfStatementParser.parse(
       'Statement period 2026-11\n'
       '2026-11-25 | Green Market | INR 1,250.50 | Refund\n'
-      '2026-11-24 Cafe 125.00\n',
+      '2026-11-24 Cafe 125.00\n'
+      '02/01/2027 | Corner Shop | INR 50.00\n'
+      '2026-11-23 Big Market 1,250.50\n',
     );
 
     expect(result.errors, isEmpty);
-    expect(result.rows, hasLength(2));
+    expect(result.rows, hasLength(4));
     expect(result.rows.first.amountPaise, 125050);
     expect(result.rows.first.type, 'Refund');
     expect(result.rows.last.type, 'Expense');
+    expect(result.rows[2].date, '2027-01-02');
+    expect(result.rows.last.description, 'Big Market');
+    expect(result.rows.last.amountPaise, 125050);
     expect(result.rows.last.category, 'Other');
     expect(result.rows.last.priority, 'Unclassified');
   });
@@ -303,7 +345,10 @@ void main() {
       );
 
       expect(result.rows, isEmpty);
-      expect(result.errors, contains('PDF row 1: date must use YYYY-MM-DD'));
+      expect(
+        result.errors,
+        contains('PDF row 1: invalid date; use YYYY-MM-DD or DD/MM/YYYY'),
+      );
       expect(
         result.errors,
         contains('PDF row 2: expected a description and positive INR amount'),
@@ -316,14 +361,17 @@ void main() {
     },
   );
 
-  test('PDF statement parser rejects mixed ISO and non-ISO date rows', () {
+  test('PDF statement parser rejects invalid dates', () {
     final result = PdfStatementParser.parse(
       '2026-11-25 | Market | 12.00\n'
-      '25/11/2026 | Cafe | 5.00\n',
+      '25/13/2026 | Cafe | 5.00\n',
     );
 
     expect(result.rows, isEmpty);
-    expect(result.errors, contains('PDF row 2: date must use YYYY-MM-DD'));
+    expect(
+      result.errors,
+      contains('PDF row 2: invalid date; use YYYY-MM-DD or DD/MM/YYYY'),
+    );
   });
 
   test('PDF statement parser rejects files without transaction rows', () {
@@ -1393,6 +1441,34 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Activity'), findsOneWidget);
+  });
+
+  testWidgets('transaction date defaults to today and opens a date picker', (
+    tester,
+  ) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activity'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add expense'));
+    await tester.pumpAndSettle();
+
+    final dateField = find.widgetWithText(TextFormField, 'Date (YYYY-MM-DD)');
+    await tester.ensureVisible(dateField);
+    final controller = tester.widget<TextFormField>(dateField).controller!;
+    final today = DateTime.now();
+    expect(
+      controller.text,
+      '${today.year.toString().padLeft(4, '0')}-'
+      '${today.month.toString().padLeft(2, '0')}-'
+      '${today.day.toString().padLeft(2, '0')}',
+    );
+
+    await tester.tap(dateField);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
   });
 
   test('interrupted deletion can resume from each storage failure', () async {

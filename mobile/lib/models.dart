@@ -519,12 +519,14 @@ class PdfStatementParser {
       }
 
       final rowNumber = index + 1;
-      final date = dateMatch.group(1)!;
+      final date = _normalizeStatementDate(dateMatch.group(1)!);
       final fields = _parseFields(line.substring(dateMatch.end).trim());
       var valid = true;
 
-      if (!DemoTransaction.isValidDate(date)) {
-        errors.add('PDF row $rowNumber: date must use YYYY-MM-DD');
+      if (date == null) {
+        errors.add(
+          'PDF row $rowNumber: invalid date; use YYYY-MM-DD or DD/MM/YYYY',
+        );
         valid = false;
       }
       if (fields == null) {
@@ -566,7 +568,7 @@ class PdfStatementParser {
       if (valid && amountPaise != null && type != null) {
         rows.add(
           CsvImportRow(
-            date: date,
+            date: date!,
             description: description,
             amountPaise: amountPaise,
             type: type,
@@ -587,17 +589,38 @@ class PdfStatementParser {
     return CsvParseResult(rows: rows, errors: const []);
   }
 
+  static String? _normalizeStatementDate(String value) {
+    final parts = value.split(RegExp(r'[-/.]'));
+    if (parts.length != 3) return null;
+    final numbers = parts.map(int.tryParse).toList();
+    if (numbers.any((part) => part == null)) return null;
+    final yearFirst = parts[0].length == 4;
+    final year = numbers[yearFirst ? 0 : 2]!;
+    final month = numbers[1]!;
+    final day = numbers[yearFirst ? 2 : 0]!;
+    final normalized =
+        '${year.toString().padLeft(4, '0')}-'
+        '${month.toString().padLeft(2, '0')}-'
+        '${day.toString().padLeft(2, '0')}';
+    return DemoTransaction.isValidDate(normalized) ? normalized : null;
+  }
+
   static _PdfStatementFields? _parseFields(String value) {
     final separator = value.contains('|')
         ? '|'
         : value.contains('\t')
         ? '\t'
-        : value.contains(',')
-        ? ','
         : null;
-    if (separator == null) return _parseSpaceSeparatedFields(value);
+    if (separator == null) {
+      final spaceSeparated = _parseSpaceSeparatedFields(value);
+      if (spaceSeparated != null) return spaceSeparated;
+      if (!value.contains(',')) return null;
+    }
 
-    final parts = value.split(separator).map((part) => part.trim()).toList();
+    final parts = value
+        .split(separator ?? ',')
+        .map((part) => part.trim())
+        .toList();
     if (parts.isNotEmpty && parts.first.isEmpty) parts.removeAt(0);
     while (parts.isNotEmpty && parts.last.isEmpty) {
       parts.removeLast();
@@ -610,7 +633,7 @@ class PdfStatementParser {
     }
     if (parts.length < 2) return null;
     final amount = parts.removeLast();
-    final description = parts.join(separator).trim();
+    final description = parts.join(separator ?? ',').trim();
     return _PdfStatementFields(
       description: description,
       amount: amount,
@@ -633,7 +656,10 @@ class PdfStatementParser {
     ).firstMatch(remaining);
     if (amountMatch == null) return null;
     return _PdfStatementFields(
-      description: amountMatch.group(1)!.trim(),
+      description: amountMatch
+          .group(1)!
+          .trim()
+          .replaceFirst(RegExp(r'[,;]\s*$'), ''),
       amount: amountMatch.group(2)!.trim(),
       type: type,
     );

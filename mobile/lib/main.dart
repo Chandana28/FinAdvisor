@@ -431,6 +431,22 @@ class _TransactionDialogState extends State<TransactionDialog> {
         ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _selectTransactionDate() async {
+    final selectedDate =
+        DateTime.tryParse(dateController.text) ?? DateTime.now();
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: selectedDate,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+    );
+    if (pickedDate == null || !mounted) return;
+    dateController.text =
+        '${pickedDate.year.toString().padLeft(4, '0')}-'
+        '${pickedDate.month.toString().padLeft(2, '0')}-'
+        '${pickedDate.day.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _dictateTransaction() async {
     setState(() {
       processingInput = true;
@@ -766,8 +782,11 @@ class _TransactionDialogState extends State<TransactionDialog> {
               TextFormField(
                 controller: dateController,
                 enabled: widget.initial?.transferGroupId == null,
+                readOnly: true,
+                onTap: _selectTransactionDate,
                 decoration: const InputDecoration(
                   labelText: 'Date (YYYY-MM-DD)',
+                  suffixIcon: Icon(Icons.calendar_today),
                 ),
                 validator: (value) {
                   return DemoTransaction.isValidDate(value ?? '')
@@ -2367,18 +2386,19 @@ class _ActivityPageState extends State<ActivityPage> {
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error is FormatException
-                ? error.message
-                : isPdf
-                ? 'Could not read the PDF. Use an unencrypted PDF with '
-                      'complete transaction rows on three pages or fewer.'
-                : 'Could not read the selected CSV file.',
-          ),
-        ),
-      );
+      final platformDetails = error is PlatformException ? error.details : null;
+      final errorMessage = error is FormatException
+          ? error.message
+          : platformDetails is String && platformDetails.trim().isNotEmpty
+          ? platformDetails
+          : error is PlatformException && error.message != null
+          ? error.message!
+          : isPdf
+          ? 'Could not read the PDF. Use an unencrypted PDF with complete '
+                'transaction rows on three pages or fewer.'
+          : 'Could not read the selected CSV file.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
       return;
     }
     controller.prepareImport(parsed.rows);
@@ -2527,8 +2547,9 @@ class _ActivityPageState extends State<ActivityPage> {
             padding: EdgeInsets.only(top: 6),
             child: Text(
               'Choose a local file. PDF statements must use one transaction '
-              'per line, start each row with YYYY-MM-DD, and include a '
-              'description and positive INR amount; type is optional. '
+              'per line, start each row with YYYY-MM-DD or DD/MM/YYYY, and '
+              'include a description and positive INR amount; type is optional. '
+              'PDF OCR supports up to three pages, not every bank layout. '
               'Choose Cash or UPI for each imported row; set transfer '
               'direction and link matching rows after import. Invalid PDF '
               'rows reject the whole file. Budgets are set separately.',

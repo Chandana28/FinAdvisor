@@ -22,7 +22,7 @@ Open [the browser prototype](prototype/index.html) in a modern browser. No insta
 
 For CSV import, select [the fictional sample](prototype/sample-expenses.csv). See the [prototype guide](prototype/README.md) for the supported format and limitations.
 
-The Android demo also offers device-local voice dictation, encrypted voice notes, on-device receipt text recognition for images/PDFs, and reviewable CSV imports for expenses, transfers, and refunds. Budgets remain separate in-app settings. Speech recognition requires Android 12+ with an available on-device recognizer; receipt OCR uses a bundled Latin-script model. These workflows have not been physically device-tested; transfers are not auto-matched, and refunds intentionally remain unlinked and excluded from spending for MVP.
+The Android demo also offers device-local voice dictation with editable description, amount, and date suggestions; a transaction date picker defaulting to today; encrypted voice notes; on-device receipt/PDF OCR; and reviewable CSV imports. Speech recognition requires Android 12+ with an available on-device recognizer; receipt OCR uses a bundled Latin-script model. Statement PDF OCR is constrained to up to three pages with one transaction per line and ISO or Indian day/month/year dates, not a general bank-statement parser. User testing of APK 4011 reported incomplete dictation fields, a text-only date field, and unreadable PDFs; APK 4012 contains follow-up fixes and awaits retest. Device and statement-format details were not recorded. Transfers are not auto-matched, and refunds intentionally remain unlinked and excluded from spending for MVP.
 
 ## Delivery progress
 
@@ -127,7 +127,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-As of 1 January 2027, `flutter analyze --no-pub` reports no issues, `flutter test --no-pub` passes 55 tests, the browser CSV suite passes 4 tests, and `node --check` passes. The refreshed universal debug installer is build code 4011 for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed, about 192 MiB, and intended only for fictional-data testing. Its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. This build has not been installed on a physical phone or emulator. Prior API 36 emulator `FLAG_SECURE` observations apply to build code 4004, not this installer. See [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md) for installation steps and validation limits.
+As of 2 January 2027, `flutter analyze --no-pub` reports no issues and `flutter test --no-pub` passes all 57 tests; the browser CSV suite passes 4 tests and `node --check` passes. The refreshed universal debug installer is build code 4012 for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed, about 192 MiB, and intended only for fictional-data testing. Its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. APK 4012 awaits device retest; APK 4011 was user-tested with issues recorded above. Prior API 36 emulator `FLAG_SECURE` observations apply to build code 4004, not this installer. See [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md) for installation steps and validation limits.
 
 ## Product documentation
 
