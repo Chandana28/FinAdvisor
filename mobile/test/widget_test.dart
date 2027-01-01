@@ -196,6 +196,56 @@ void main() {
     expect(restored.attachments.single.kind, 'audio');
   });
 
+  test('transaction account and transfer-link fields round trip safely', () {
+    const transaction = DemoTransaction(
+      id: 'upi-transfer',
+      description: 'Fictional transfer',
+      amountPaise: 25000,
+      category: 'Other',
+      priority: 'Unclassified',
+      accountType: 'UPI',
+      date: '2026-11-25',
+      type: 'Transfer',
+      transferDirection: 'Incoming',
+      transferGroupId: 'transfer-test',
+    );
+    final restored = DemoTransaction.fromJson(transaction.toJson());
+    expect(restored.accountType, 'UPI');
+    expect(restored.transferDirection, 'Incoming');
+    expect(restored.transferGroupId, 'transfer-test');
+
+    final legacy = DemoTransaction.fromJson({
+      'id': 'legacy',
+      'description': 'Old record',
+      'amountPaise': 100,
+    });
+    expect(legacy.accountType, 'Unassigned');
+    expect(legacy.transferDirection, 'Unspecified');
+    expect(legacy.transferGroupId, isNull);
+  });
+
+  test('import review requires Cash or UPI and transfer direction', () {
+    final expense = CsvImportRow(
+      date: '2026-11-25',
+      description: 'Market',
+      amountPaise: 100,
+    );
+    expect(expense.hasCompleteReview, isFalse);
+    expense.accountType = 'Cash';
+    expect(expense.hasCompleteReview, isTrue);
+
+    final transfer = CsvImportRow(
+      date: '2026-11-25',
+      description: 'Own account transfer',
+      amountPaise: 100,
+      type: 'Transfer',
+      accountType: 'UPI',
+    );
+    expect(transfer.hasCompleteReview, isFalse);
+    transfer.transferDirection = 'Outgoing';
+    expect(transfer.hasCompleteReview, isTrue);
+  });
+
   test('voice and receipt suggestions remain reviewable', () {
     final voice = VoiceTransactionDraft.parse(
       'Spent ₹125.50 at Green Market on 2026-11-25',
@@ -526,18 +576,22 @@ void main() {
           date: '2026-11-25',
           description: 'Market',
           amountPaise: 100,
+          accountType: 'Cash',
         ),
         CsvImportRow(
           date: '2026-11-24',
           description: 'Between own accounts',
           amountPaise: 200,
           type: 'Transfer',
+          accountType: 'Cash',
+          transferDirection: 'Outgoing',
         ),
         CsvImportRow(
           date: '2026-11-23',
           description: 'Returned item',
           amountPaise: 300,
           type: 'Refund',
+          accountType: 'UPI',
         ),
       ]);
       await controller.load();
@@ -546,6 +600,12 @@ void main() {
         'Transfer',
         'Refund',
       ]);
+      expect(controller.items.map((item) => item.accountType), [
+        'Cash',
+        'Cash',
+        'UPI',
+      ]);
+      expect(controller.items[1].transferDirection, 'Outgoing');
       expect(controller.budgets, isEmpty);
       expect(controller.items.first.amountText, '− ₹1.00');
       expect(controller.items.last.amountText, '+ ₹3.00');
@@ -605,6 +665,317 @@ void main() {
       expect(controller.items.single.description, 'Fictional manual entry');
     },
   );
+
+  test('Cash and UPI transfer rows link and persist as one route', () async {
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(
+        storage: const _TestSecureStorage(),
+      ),
+    );
+    await controller.load();
+    final outgoing = DemoTransaction(
+      id: 'cash-out',
+      description: 'Cash to UPI',
+      amountPaise: 25000,
+      category: 'Other',
+      priority: 'Unclassified',
+      accountType: 'Cash',
+      date: '2026-11-25',
+      type: 'Transfer',
+      transferDirection: 'Outgoing',
+    );
+    final incoming = DemoTransaction(
+      id: 'upi-in',
+      description: 'Cash to UPI',
+      amountPaise: 25000,
+      category: 'Other',
+      priority: 'Unclassified',
+      accountType: 'UPI',
+      date: '2026-11-25',
+      type: 'Transfer',
+      transferDirection: 'Incoming',
+    );
+    await controller.add(outgoing);
+    await controller.add(incoming);
+    final mismatched = DemoTransaction(
+      id: 'upi-next-day',
+      description: 'Cash to UPI',
+      amountPaise: 25000,
+      category: 'Other',
+      priority: 'Unclassified',
+      accountType: 'UPI',
+      date: '2026-11-26',
+      type: 'Transfer',
+      transferDirection: 'Incoming',
+    );
+    await controller.add(mismatched);
+
+    expect(controller.canLinkTransfers(outgoing, incoming), isTrue);
+    expect(controller.canLinkTransfers(outgoing, mismatched), isFalse);
+    await expectLater(
+      controller.linkTransferRows(outgoing.id, mismatched.id),
+      throwsArgumentError,
+    );
+    expect(controller.loaded, isTrue);
+    expect(controller.writeFailed, isFalse);
+    await controller.remove(mismatched.id);
+    await controller.linkTransferRows(outgoing.id, incoming.id);
+    expect(
+      controller.transferRouteFor(controller.items.last),
+      'Cash → UPI · Linked',
+    );
+    expect(controller.totalForType('Expense', month: DateTime(2026, 11)), 0);
+    expect(controller.totalForType('Income', month: DateTime(2026, 11)), 0);
+    await controller.load();
+    expect(
+      controller.items.every((item) => item.transferGroupId != null),
+      isTrue,
+    );
+    expect(
+      controller.items.first.transferGroupId,
+      controller.items.last.transferGroupId,
+    );
+
+    await controller.remove('upi-in');
+    expect(controller.items.single.transferGroupId, isNull);
+  });
+
+  test(
+    'editing a linked transfer amount clears both sides of the link',
+    () async {
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(
+          storage: const _TestSecureStorage(),
+        ),
+      );
+      await controller.load();
+      final outgoing = DemoTransaction(
+        id: 'edit-cash-out',
+        description: 'Cash to UPI',
+        amountPaise: 25000,
+        category: 'Other',
+        priority: 'Unclassified',
+        accountType: 'Cash',
+        date: '2026-11-25',
+        type: 'Transfer',
+        transferDirection: 'Outgoing',
+      );
+      final incoming = DemoTransaction(
+        id: 'edit-upi-in',
+        description: 'Cash to UPI',
+        amountPaise: 25000,
+        category: 'Other',
+        priority: 'Unclassified',
+        accountType: 'UPI',
+        date: '2026-11-25',
+        type: 'Transfer',
+        transferDirection: 'Incoming',
+      );
+      await controller.add(outgoing);
+      await controller.add(incoming);
+      await controller.linkTransferRows(outgoing.id, incoming.id);
+
+      await controller.replace(
+        controller.items.first.copyWith(amountPaise: 26000),
+      );
+
+      expect(
+        controller.items.every((item) => item.transferGroupId == null),
+        isTrue,
+      );
+      expect(
+        controller.items.map(controller.transferRouteFor),
+        everyElement(contains('Unlinked transfer')),
+      );
+    },
+  );
+
+  test(
+    'undoing an imported transfer unlinks its retained manual match',
+    () async {
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(
+          storage: const _TestSecureStorage(),
+        ),
+      );
+      await controller.load();
+      final outgoing = DemoTransaction(
+        id: 'manual-cash-out',
+        description: 'Cash to UPI',
+        amountPaise: 25000,
+        category: 'Other',
+        priority: 'Unclassified',
+        accountType: 'Cash',
+        date: '2026-11-25',
+        type: 'Transfer',
+        transferDirection: 'Outgoing',
+      );
+      await controller.add(outgoing);
+      await controller.importRows([
+        CsvImportRow(
+          date: '2026-11-25',
+          description: 'Cash to UPI',
+          amountPaise: 25000,
+          type: 'Transfer',
+          accountType: 'UPI',
+          transferDirection: 'Incoming',
+        ),
+      ]);
+      final importId = controller.items.first.importId!;
+      final incoming = controller.items.first;
+      await controller.linkTransferRows(outgoing.id, incoming.id);
+
+      await controller.undoImport(importId);
+
+      expect(controller.items, hasLength(1));
+      expect(controller.items.single.id, outgoing.id);
+      expect(controller.items.single.transferGroupId, isNull);
+    },
+  );
+
+  testWidgets('Activity can link a reviewed Cash/UPI transfer pair', (
+    tester,
+  ) async {
+    const storage = _TestSecureStorage();
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    await controller.load();
+    await controller.add(
+      const DemoTransaction(
+        id: 'ui-cash-out',
+        description: 'Cash transfer out',
+        amountPaise: 5000,
+        category: 'Other',
+        priority: 'Unclassified',
+        accountType: 'Cash',
+        date: '2026-11-25',
+        type: 'Transfer',
+        transferDirection: 'Outgoing',
+      ),
+    );
+    await controller.add(
+      const DemoTransaction(
+        id: 'ui-upi-in',
+        description: 'UPI transfer in',
+        amountPaise: 5000,
+        category: 'Other',
+        priority: 'Unclassified',
+        accountType: 'UPI',
+        date: '2026-11-25',
+        type: 'Transfer',
+        transferDirection: 'Incoming',
+      ),
+    );
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        controller: controller,
+        profileRepository: LocalProfileRepository(storage: storage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activity'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your transactions'), findsOneWidget);
+    expect(controller.items, hasLength(2));
+    await tester.scrollUntilVisible(
+      find.text('Cash transfer out'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('No matching transactions'), findsNothing);
+    expect(find.text('Cash transfer out'), findsOneWidget);
+    final cashRow = find.widgetWithText(ListTile, 'Cash transfer out');
+    final linkButton = find.descendant(
+      of: cashRow,
+      matching: find.byTooltip('Link transfer rows'),
+    );
+    await tester.tap(linkButton);
+    await tester.pumpAndSettle();
+    final transferOption = find.descendant(
+      of: find.byType(SimpleDialog),
+      matching: find.textContaining('UPI transfer in'),
+    );
+    expect(transferOption, findsOneWidget);
+    await tester.ensureVisible(transferOption);
+    await tester.tap(transferOption);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cash → UPI · Linked'), findsNWidgets(2));
+  });
+
+  testWidgets('import review confirms account and transfer direction', (
+    tester,
+  ) async {
+    final rows = [
+      CsvImportRow(
+        date: '2026-11-25',
+        description: 'Cash expense',
+        amountPaise: 1000,
+      ),
+      CsvImportRow(
+        date: '2026-11-25',
+        description: 'UPI transfer',
+        amountPaise: 1000,
+        type: 'Transfer',
+      ),
+    ];
+    List<CsvImportRow>? confirmed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                confirmed = await showDialog<List<CsvImportRow>>(
+                  context: context,
+                  builder: (_) => CsvReviewDialog(
+                    result: CsvParseResult(rows: rows, errors: const []),
+                  ),
+                );
+              },
+              child: const Text('Open review'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open review'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add selected'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Choose Cash or UPI for each included row.'),
+      findsOneWidget,
+    );
+
+    final cashAccount = find.byKey(const ValueKey('import-account-0'));
+    await tester.ensureVisible(cashAccount);
+    await tester.tap(cashAccount);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash').last);
+    await tester.pumpAndSettle();
+
+    final upiAccount = find.byKey(const ValueKey('import-account-1'));
+    await tester.ensureVisible(upiAccount);
+    await tester.tap(upiAccount);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('UPI').last);
+    await tester.pumpAndSettle();
+
+    final transferDirection = find.byKey(const ValueKey('import-direction-1'));
+    await tester.ensureVisible(transferDirection);
+    await tester.tap(transferDirection);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Incoming').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add selected'));
+    await tester.pumpAndSettle();
+    expect(confirmed, hasLength(2));
+    expect(confirmed!.first.accountType, 'Cash');
+    expect(confirmed!.last.accountType, 'UPI');
+    expect(confirmed!.last.transferDirection, 'Incoming');
+  });
 
   test('budget spending is calculated by exact category paise', () async {
     final controller = MvpController(
@@ -866,6 +1237,11 @@ void main() {
     expect(find.text('Activity'), findsOneWidget);
     await tester.tap(find.text('Activity'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Legacy'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Legacy'), findsOneWidget);
   });
 
@@ -998,6 +1374,12 @@ void main() {
       find.widgetWithText(TextFormField, 'Amount (INR)'),
       '1.00',
     );
+    final accountField = find.byKey(const ValueKey('transaction-account'));
+    await tester.ensureVisible(accountField);
+    await tester.tap(accountField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash').last);
+    await tester.pumpAndSettle();
     _TestSecureStorage.failingWriteKey =
         LocalTransactionRepository.transactionsKey;
     await tester.tap(find.text('Save'));

@@ -215,13 +215,44 @@ class MvpController extends ChangeNotifier {
   Future<void> replace(DemoTransaction transaction) => _mutate(() async {
     final updated = List<DemoTransaction>.of(items);
     final index = updated.indexWhere((item) => item.id == transaction.id);
-    if (index >= 0) updated[index] = transaction;
+    if (index >= 0) {
+      final original = updated[index];
+      final transferGroupId = original.transferGroupId;
+      final invalidatesLink =
+          transferGroupId != null &&
+          (transaction.transferGroupId != transferGroupId ||
+              transaction.type != original.type ||
+              transaction.date != original.date ||
+              transaction.amountPaise != original.amountPaise ||
+              transaction.accountType != original.accountType ||
+              transaction.transferDirection != original.transferDirection);
+      for (var itemIndex = 0; itemIndex < updated.length; itemIndex++) {
+        final item = updated[itemIndex];
+        if (item.id == transaction.id) {
+          updated[itemIndex] = invalidatesLink
+              ? transaction.copyWith(clearTransferGroup: true)
+              : transaction;
+        } else if (invalidatesLink && item.transferGroupId == transferGroupId) {
+          updated[itemIndex] = item.copyWith(clearTransferGroup: true);
+        }
+      }
+    }
     await transactions.writeAll(updated);
     items = updated;
   });
 
   Future<void> remove(String id) => _mutate(() async {
-    final updated = items.where((item) => item.id != id).toList();
+    final removed = items.where((item) => item.id == id).firstOrNull;
+    final updated = items
+        .where((item) => item.id != id)
+        .map(
+          (item) =>
+              removed?.transferGroupId != null &&
+                  item.transferGroupId == removed!.transferGroupId
+              ? item.copyWith(clearTransferGroup: true)
+              : item,
+        )
+        .toList();
     await transactions.writeAll(updated);
     items = updated;
   });
@@ -243,7 +274,9 @@ class MvpController extends ChangeNotifier {
             amountPaise: row.amountPaise,
             category: row.category,
             priority: row.priority,
+            accountType: row.accountType,
             type: row.type,
+            transferDirection: row.transferDirection,
             source: source,
             importId: importId,
           );
@@ -257,7 +290,128 @@ class MvpController extends ChangeNotifier {
       items.map((item) => item.importId).whereType<String>().toSet();
 
   Future<void> undoImport(String importId) => _mutate(() async {
-    final updated = items.where((item) => item.importId != importId).toList();
+    final removedTransferGroups = items
+        .where((item) => item.importId == importId)
+        .map((item) => item.transferGroupId)
+        .whereType<String>()
+        .toSet();
+    final updated = items
+        .where((item) => item.importId != importId)
+        .map(
+          (item) => removedTransferGroups.contains(item.transferGroupId)
+              ? item.copyWith(clearTransferGroup: true)
+              : item,
+        )
+        .toList();
+    await transactions.writeAll(updated);
+    items = updated;
+  });
+
+  bool canLinkTransfers(DemoTransaction first, DemoTransaction second) =>
+      first.id != second.id &&
+      first.type == 'Transfer' &&
+      second.type == 'Transfer' &&
+      first.transferGroupId == null &&
+      second.transferGroupId == null &&
+      first.date == second.date &&
+      DemoTransaction.isValidDate(first.date) &&
+      first.amountPaise == second.amountPaise &&
+      first.accountType != second.accountType &&
+      const {'Cash', 'UPI'}.contains(first.accountType) &&
+      const {'Cash', 'UPI'}.contains(second.accountType) &&
+      ((first.transferDirection == 'Outgoing' &&
+              second.transferDirection == 'Incoming') ||
+          (first.transferDirection == 'Incoming' &&
+              second.transferDirection == 'Outgoing'));
+
+  List<DemoTransaction> linkableTransferCandidates(
+    DemoTransaction transaction,
+  ) => items
+      .where((item) => canLinkTransfers(transaction, item))
+      .toList(growable: false);
+
+  String transferRouteFor(DemoTransaction transaction) {
+    final groupId = transaction.transferGroupId;
+    if (groupId == null) {
+      return 'Unlinked transfer · ${transaction.accountType} · '
+          '${transaction.transferDirection}';
+    }
+    final members = items
+        .where((item) => item.transferGroupId == groupId)
+        .toList(growable: false);
+    if (members.length != 2) return 'Transfer link needs review';
+    final outgoing = members
+        .where((item) => item.transferDirection == 'Outgoing')
+        .firstOrNull;
+    final incoming = members
+        .where((item) => item.transferDirection == 'Incoming')
+        .firstOrNull;
+    if (outgoing == null ||
+        incoming == null ||
+        outgoing.type != 'Transfer' ||
+        incoming.type != 'Transfer' ||
+        outgoing.date != incoming.date ||
+        !DemoTransaction.isValidDate(outgoing.date) ||
+        outgoing.amountPaise != incoming.amountPaise ||
+        !const {'Cash', 'UPI'}.contains(outgoing.accountType) ||
+        !const {'Cash', 'UPI'}.contains(incoming.accountType) ||
+        outgoing.accountType == incoming.accountType) {
+      return 'Transfer link needs review';
+    }
+    return '${outgoing.accountType} → ${incoming.accountType} · Linked';
+  }
+
+  Future<void> linkTransferRows(String firstId, String secondId) => _serialize(
+    () async {
+      _requireLoaded();
+      final first = items.where((item) => item.id == firstId).firstOrNull;
+      final second = items.where((item) => item.id == secondId).firstOrNull;
+      if (first == null || second == null || !canLinkTransfers(first, second)) {
+        throw ArgumentError(
+          'Transfers must have matching date and amount, opposite '
+          'directions, different Cash/UPI accounts, and no existing link.',
+        );
+      }
+
+      var groupId = 'transfer-${DateTime.now().microsecondsSinceEpoch}';
+      var collisionIndex = 0;
+      final existingGroupIds = items
+          .map((item) => item.transferGroupId)
+          .whereType<String>()
+          .toSet();
+      while (existingGroupIds.contains(groupId)) {
+        groupId =
+            'transfer-${DateTime.now().microsecondsSinceEpoch}-'
+            '${collisionIndex++}';
+      }
+      final updated = items
+          .map(
+            (item) => item.id == firstId || item.id == secondId
+                ? item.copyWith(transferGroupId: groupId)
+                : item,
+          )
+          .toList();
+      try {
+        await transactions.writeAll(updated);
+        items = updated;
+        notifyListeners();
+      } catch (_) {
+        loaded = false;
+        writeFailed = true;
+        notifyListeners();
+        rethrow;
+      }
+    },
+  );
+
+  Future<void> unlinkTransfer(String transferGroupId) => _mutate(() async {
+    final updated = items
+        .map(
+          (item) => item.transferGroupId == transferGroupId
+              ? item.copyWith(clearTransferGroup: true)
+              : item,
+        )
+        .toList();
     await transactions.writeAll(updated);
     items = updated;
   });
@@ -379,18 +533,26 @@ class MvpController extends ChangeNotifier {
           item.date == row.date &&
           item.description.trim().toLowerCase() == description &&
           item.amountPaise == row.amountPaise &&
-          item.type == row.type,
+          item.type == row.type &&
+          (row.accountType == 'Unassigned' ||
+              item.accountType == 'Unassigned' ||
+              item.accountType == row.accountType) &&
+          (row.transferDirection == 'Unspecified' ||
+              item.transferDirection == 'Unspecified' ||
+              item.transferDirection == row.transferDirection),
     );
   }
 
   void prepareImport(List<CsvImportRow> rows) {
-    final seen = <(String, String, int, String)>{};
+    final seen = <(String, String, int, String, String, String)>{};
     for (final row in rows) {
       final key = (
         row.date,
         row.description.trim().toLowerCase(),
         row.amountPaise,
         row.type,
+        row.accountType,
+        row.transferDirection,
       );
       final repeatedInFile = !seen.add(key);
       row.duplicate = repeatedInFile || isDuplicate(row);

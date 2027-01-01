@@ -378,6 +378,8 @@ class _TransactionDialogState extends State<TransactionDialog> {
   late String category;
   late String priority;
   late String type;
+  late String accountType;
+  late String transferDirection;
   bool recording = false;
   bool processingInput = false;
   bool transcribing = false;
@@ -402,6 +404,8 @@ class _TransactionDialogState extends State<TransactionDialog> {
     category = widget.initial?.category ?? 'Other';
     priority = widget.initial?.priority ?? 'Unclassified';
     type = widget.initial?.type ?? 'Expense';
+    accountType = widget.initial?.accountType ?? 'Unassigned';
+    transferDirection = widget.initial?.transferDirection ?? 'Unspecified';
     attachments = List<DemoAttachment>.of(
       widget.initial?.attachments ?? const [],
     );
@@ -746,6 +750,7 @@ class _TransactionDialogState extends State<TransactionDialog> {
               ),
               TextFormField(
                 controller: amountController,
+                enabled: widget.initial?.transferGroupId == null,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
@@ -760,6 +765,7 @@ class _TransactionDialogState extends State<TransactionDialog> {
               ),
               TextFormField(
                 controller: dateController,
+                enabled: widget.initial?.transferGroupId == null,
                 decoration: const InputDecoration(
                   labelText: 'Date (YYYY-MM-DD)',
                 ),
@@ -780,10 +786,61 @@ class _TransactionDialogState extends State<TransactionDialog> {
                           DropdownMenuItem(value: value, child: Text(value)),
                     )
                     .toList(),
-                onChanged: (value) {
-                  if (value != null) setState(() => type = value);
-                },
+                onChanged: widget.initial?.transferGroupId == null
+                    ? (value) {
+                        if (value != null) setState(() => type = value);
+                      }
+                    : null,
               ),
+              DropdownButtonFormField<String>(
+                key: const ValueKey('transaction-account'),
+                initialValue: accountType,
+                decoration: const InputDecoration(labelText: 'Account'),
+                items: const ['Unassigned', 'Cash', 'UPI']
+                    .map(
+                      (value) =>
+                          DropdownMenuItem(value: value, child: Text(value)),
+                    )
+                    .toList(),
+                validator: (value) => value == 'Cash' || value == 'UPI'
+                    ? null
+                    : 'Choose Cash or UPI',
+                onChanged: widget.initial?.transferGroupId == null
+                    ? (value) {
+                        if (value != null) setState(() => accountType = value);
+                      }
+                    : null,
+              ),
+              if (type == 'Transfer') ...[
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('transaction-transfer-direction'),
+                  initialValue: transferDirection,
+                  decoration: const InputDecoration(
+                    labelText: 'Transfer direction',
+                  ),
+                  items: const ['Unspecified', 'Outgoing', 'Incoming']
+                      .map(
+                        (value) =>
+                            DropdownMenuItem(value: value, child: Text(value)),
+                      )
+                      .toList(),
+                  validator: (value) =>
+                      value == 'Outgoing' || value == 'Incoming'
+                      ? null
+                      : 'Choose incoming or outgoing',
+                  onChanged: widget.initial?.transferGroupId == null
+                      ? (value) {
+                          if (value != null) {
+                            setState(() => transferDirection = value);
+                          }
+                        }
+                      : null,
+                ),
+                if (widget.initial?.transferGroupId != null)
+                  const Text(
+                    'Unlink this transfer before changing its amount, date, account, type, or direction.',
+                  ),
+              ],
               DropdownButtonFormField<String>(
                 initialValue: category,
                 decoration: const InputDecoration(labelText: 'Category'),
@@ -848,10 +905,15 @@ class _TransactionDialogState extends State<TransactionDialog> {
                       amountPaise: amount,
                       category: category,
                       priority: priority,
+                      accountType: accountType,
                       date: dateController.text.trim(),
                       type: type,
+                      transferDirection: type == 'Transfer'
+                          ? transferDirection
+                          : 'Unspecified',
                       source: widget.initial?.source ?? 'Manual',
                       importId: widget.initial?.importId,
+                      transferGroupId: widget.initial?.transferGroupId,
                       attachments: List<DemoAttachment>.unmodifiable(
                         attachments,
                       ),
@@ -880,6 +942,30 @@ class CsvReviewDialog extends StatefulWidget {
 }
 
 class _CsvReviewDialogState extends State<CsvReviewDialog> {
+  String? validationError;
+
+  void _confirmImport(List<CsvImportRow> rows) {
+    final included = rows.where((row) => row.included).toList();
+    final hasUnassignedAccount = included.any(
+      (row) => row.accountType != 'Cash' && row.accountType != 'UPI',
+    );
+    final hasUnspecifiedTransfer = included.any(
+      (row) =>
+          row.type == 'Transfer' &&
+          row.transferDirection != 'Outgoing' &&
+          row.transferDirection != 'Incoming',
+    );
+    if (hasUnassignedAccount || hasUnspecifiedTransfer) {
+      setState(() {
+        validationError = hasUnassignedAccount
+            ? 'Choose Cash or UPI for each included row.'
+            : 'Choose incoming or outgoing for each included transfer.';
+      });
+      return;
+    }
+    Navigator.pop(context, included);
+  }
+
   @override
   Widget build(BuildContext context) {
     final result = widget.result;
@@ -901,71 +987,152 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
               )
             : ListView(
                 shrinkWrap: true,
-                children: result.rows.map((row) {
-                  return CheckboxListTile(
-                    value: row.included,
-                    onChanged: (value) {
-                      setState(() => row.included = value ?? false);
-                    },
-                    title: Text(row.description),
-                    subtitle: Text(
-                      '${row.date} · ${row.type} · ${row.category} · ${row.priority}${row.duplicate ? ' · Possible duplicate' : ''}',
+                children: [
+                  const Text(
+                    'Choose the Cash or UPI account for each row. Transfer '
+                    'rows need an incoming/outgoing direction; matching rows '
+                    'can be linked after import.',
+                  ),
+                  if (validationError != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        validationError!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
                     ),
-                    secondary: SizedBox(
-                      width: 150,
+                  ...result.rows.indexed.map((entry) {
+                    final index = entry.$1;
+                    final row = entry.$2;
+                    return Card(
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          DropdownButton<String>(
-                            isDense: true,
-                            value: row.category,
-                            items:
-                                const [
-                                      'Groceries',
-                                      'Housing',
-                                      'Utilities',
-                                      'Transport',
-                                      'Dining',
-                                      'Health',
-                                      'Education',
-                                      'Entertainment',
-                                      'Other',
-                                    ]
-                                    .map(
-                                      (value) => DropdownMenuItem(
-                                        value: value,
-                                        child: Text(value),
-                                      ),
-                                    )
-                                    .toList(),
+                          CheckboxListTile(
+                            value: row.included,
+                            controlAffinity: ListTileControlAffinity.leading,
                             onChanged: (value) {
-                              if (value != null) {
-                                setState(() => row.category = value);
-                              }
+                              setState(() {
+                                row.included = value ?? false;
+                                validationError = null;
+                              });
                             },
+                            title: Text(row.description),
+                            subtitle: Text(
+                              '${row.date} · ${row.type} · '
+                              '${row.duplicate ? 'Possible duplicate' : 'Review row'}',
+                            ),
                           ),
-                          DropdownButton<String>(
-                            isDense: true,
-                            value: row.priority,
-                            items: const ['Need', 'Want', 'Unclassified']
-                                .map(
-                                  (value) => DropdownMenuItem(
-                                    value: value,
-                                    child: Text(value),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Column(
+                              children: [
+                                DropdownButton<String>(
+                                  isDense: true,
+                                  isExpanded: true,
+                                  value: row.category,
+                                  items:
+                                      const [
+                                            'Groceries',
+                                            'Housing',
+                                            'Utilities',
+                                            'Transport',
+                                            'Dining',
+                                            'Health',
+                                            'Education',
+                                            'Entertainment',
+                                            'Other',
+                                          ]
+                                          .map(
+                                            (value) => DropdownMenuItem(
+                                              value: value,
+                                              child: Text(value),
+                                            ),
+                                          )
+                                          .toList(),
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() => row.category = value);
+                                    }
+                                  },
+                                ),
+                                DropdownButton<String>(
+                                  isDense: true,
+                                  isExpanded: true,
+                                  value: row.priority,
+                                  items: const ['Need', 'Want', 'Unclassified']
+                                      .map(
+                                        (value) => DropdownMenuItem(
+                                          value: value,
+                                          child: Text(value),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() => row.priority = value);
+                                    }
+                                  },
+                                ),
+                                DropdownButton<String>(
+                                  key: ValueKey('import-account-$index'),
+                                  isDense: true,
+                                  isExpanded: true,
+                                  value: row.accountType,
+                                  items: const ['Unassigned', 'Cash', 'UPI']
+                                      .map(
+                                        (value) => DropdownMenuItem(
+                                          value: value,
+                                          child: Text(value),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() {
+                                        row.accountType = value;
+                                        validationError = null;
+                                      });
+                                    }
+                                  },
+                                ),
+                                if (row.type == 'Transfer')
+                                  DropdownButton<String>(
+                                    key: ValueKey('import-direction-$index'),
+                                    isDense: true,
+                                    isExpanded: true,
+                                    value: row.transferDirection,
+                                    items:
+                                        const [
+                                              'Unspecified',
+                                              'Outgoing',
+                                              'Incoming',
+                                            ]
+                                            .map(
+                                              (value) => DropdownMenuItem(
+                                                value: value,
+                                                child: Text(value),
+                                              ),
+                                            )
+                                            .toList(),
+                                    onChanged: (value) {
+                                      if (value != null) {
+                                        setState(() {
+                                          row.transferDirection = value;
+                                          validationError = null;
+                                        });
+                                      }
+                                    },
                                   ),
-                                )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() => row.priority = value);
-                              }
-                            },
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }),
+                ],
               ),
       ),
       actions: [
@@ -975,10 +1142,7 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
         ),
         if (result.errors.isEmpty)
           FilledButton(
-            onPressed: () => Navigator.pop(
-              context,
-              result.rows.where((row) => row.included).toList(),
-            ),
+            onPressed: () => _confirmImport(result.rows),
             child: const Text('Add selected'),
           ),
       ],
@@ -1982,6 +2146,7 @@ class _ActivityPageState extends State<ActivityPage> {
   String search = '';
   String category = 'All';
   String priority = 'All';
+  String accountType = 'All';
 
   Future<void> addTransaction(MvpController controller) async {
     final result = await showDialog<DemoTransaction>(
@@ -2117,6 +2282,57 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
+  Future<void> linkTransfer(
+    MvpController controller,
+    DemoTransaction transaction,
+  ) async {
+    final candidates = controller.linkableTransferCandidates(transaction);
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No matching transfer row. Both rows need the same date and '
+            'amount, opposite directions, and different Cash/UPI accounts.',
+          ),
+        ),
+      );
+      return;
+    }
+    final selectedId = await showDialog<String>(
+      context: context,
+      builder: (_) => SimpleDialog(
+        title: const Text('Link transfer rows?'),
+        children: candidates
+            .map(
+              (candidate) => SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, candidate.id),
+                child: Text(
+                  '${candidate.description}\n'
+                  '${candidate.date} · ${candidate.accountType} · '
+                  '${candidate.transferDirection} · ${candidate.amountText}',
+                ),
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (selectedId != null && mounted) {
+      await _runDataChange(
+        context,
+        () => controller.linkTransferRows(transaction.id, selectedId),
+      );
+    }
+  }
+
+  Future<void> unlinkTransfer(
+    MvpController controller,
+    DemoTransaction transaction,
+  ) async {
+    final groupId = transaction.transferGroupId;
+    if (groupId == null) return;
+    await _runDataChange(context, () => controller.unlinkTransfer(groupId));
+  }
+
   Future<void> importTransactions(MvpController controller) async {
     CsvParseResult parsed;
     var isPdf = false;
@@ -2232,7 +2448,12 @@ class _ActivityPageState extends State<ActivityPage> {
           item.description.toLowerCase().contains(search.toLowerCase());
       final matchesCategory = category == 'All' || item.category == category;
       final matchesPriority = priority == 'All' || item.priority == priority;
-      return matchesSearch && matchesCategory && matchesPriority;
+      final matchesAccount =
+          accountType == 'All' || item.accountType == accountType;
+      return matchesSearch &&
+          matchesCategory &&
+          matchesPriority &&
+          matchesAccount;
     }).toList();
 
     return Scaffold(
@@ -2244,9 +2465,7 @@ class _ActivityPageState extends State<ActivityPage> {
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Search, filter, add, edit, delete, or review a local CSV.',
-          ),
+          const Text('Search, filter, add, edit, delete, and review imports.'),
           const SizedBox(height: 12),
           TextField(
             decoration: const InputDecoration(
@@ -2283,6 +2502,19 @@ class _ActivityPageState extends State<ActivityPage> {
                   if (value != null) setState(() => priority = value);
                 },
               ),
+              DropdownButton<String>(
+                key: const ValueKey('activity-account-filter'),
+                value: accountType,
+                items: const ['All', 'Cash', 'UPI', 'Unassigned']
+                    .map(
+                      (value) =>
+                          DropdownMenuItem(value: value, child: Text(value)),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => accountType = value);
+                },
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -2297,8 +2529,9 @@ class _ActivityPageState extends State<ActivityPage> {
               'Choose a local file. PDF statements must use one transaction '
               'per line, start each row with YYYY-MM-DD, and include a '
               'description and positive INR amount; type is optional. '
-              'Unclassified fields use app defaults. Invalid PDF rows reject '
-              'the whole file. Budgets are set separately.',
+              'Choose Cash or UPI for each imported row; set transfer '
+              'direction and link matching rows after import. Invalid PDF '
+              'rows reject the whole file. Budgets are set separately.',
             ),
           ),
           if (controller.importIds.isNotEmpty) ...[
@@ -2321,9 +2554,32 @@ class _ActivityPageState extends State<ActivityPage> {
                         leading: const Icon(Icons.receipt_long_outlined),
                         title: Text(item.description),
                         subtitle: Text(
-                          '${item.category} · ${item.priority} · ${item.source}',
+                          '${item.accountType} · ${item.category} · '
+                          '${item.priority} · ${item.source}'
+                          '${item.type == 'Transfer' ? ' · ${controller.transferRouteFor(item)}' : ''}',
                         ),
-                        trailing: Text(item.amountText),
+                        trailing: item.type == 'Transfer'
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(item.amountText),
+                                  IconButton(
+                                    tooltip: item.transferGroupId == null
+                                        ? 'Link transfer rows'
+                                        : 'Unlink transfer rows',
+                                    onPressed: item.transferGroupId == null
+                                        ? () => linkTransfer(controller, item)
+                                        : () =>
+                                              unlinkTransfer(controller, item),
+                                    icon: Icon(
+                                      item.transferGroupId == null
+                                          ? Icons.link
+                                          : Icons.link_off,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Text(item.amountText),
                         onTap: () => editTransaction(controller, item),
                         onLongPress: () => deleteTransaction(controller, item),
                       ),

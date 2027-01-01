@@ -30,7 +30,7 @@ The Android demo also offers device-local voice dictation, encrypted voice notes
 |---|---|---|
 | [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
 | [x] 1. Prototype and feasibility | Complete | Browser and Flutter UI foundations, APK build, emulator launch, and Android feasibility verified. |
-| [~] 2. MVP build | Incomplete | Demo foundations include generic CSV column mapping; account/currency interpretation, reconciliation, correctness, reliability, and acceptance requirements remain open. |
+| [~] 2. MVP build | Incomplete | Cash/UPI attribution and user-confirmed transfer linking are implemented; provider-specific UPI formats, refund-to-expense matching, broader reconciliation, and acceptance requirements remain open. |
 | [~] 3. Hardening and pilot | In progress | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
 | [ ] 5. Expansion | Not started | Statement PDF parsing, broader OCR/formats, platforms, backup, and local AI each require separate acceptance gates. |
@@ -85,8 +85,8 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [~] Device authentication and local profile management: demo flows exist; authentication and deletion need testing.
 - [~] Manual transaction entry and editing: demo flows exist; failure and concurrency handling remain open.
 - [x] Exact paise conversion and fiction-only manual expense review implemented in the demo.
-- [~] CSV review/import: reviewed classifications persist, repeated rows are flagged, and imports have provenance plus confirmed undo; mapping and full reconciliation remain open.
-- [~] Deterministic classification and duplicate warnings exist; transfer reconciliation is incomplete.
+- [~] CSV review/import: reviewed classifications and Cash/UPI account assignments persist, repeated rows are flagged, and imports have provenance plus confirmed undo; provider-specific formats and refund reconciliation remain open.
+- [~] Deterministic classification and duplicate warnings exist. Transfer rows can be linked only after user confirmation when date, exact amount, direction, and Cash/UPI accounts match; linked transfers are excluded from income/expense totals.
 - [~] Dashboard and budgets use current-month gross expenses; transfers and unlinked refunds are excluded. A user-set monthly savings goal now drives recorded-data progress color and milestone titles; full reconciliation remains open.
 - [~] Account deletion supports interruption recovery in simulated storage tests; device and secure-erasure verification remain open.
 
@@ -127,7 +127,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-As of 1 January 2027, `flutter analyze --no-pub` reports no issues, `flutter test --no-pub` passes 48 tests, the browser CSV suite passes 4 tests, and `node --check` passes. The refreshed universal debug installer is build code 4010 for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed, about 192 MiB, and intended only for fictional-data testing. Its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. This build has not been installed on a physical phone or emulator. Prior API 36 emulator `FLAG_SECURE` observations apply to build code 4004, not this installer. See [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md) for installation steps and validation limits.
+As of 1 January 2027, `flutter analyze --no-pub` reports no issues, `flutter test --no-pub` passes 55 tests, the browser CSV suite passes 4 tests, and `node --check` passes. The refreshed universal debug installer is build code 4011 for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed, about 192 MiB, and intended only for fictional-data testing. Its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. This build has not been installed on a physical phone or emulator. Prior API 36 emulator `FLAG_SECURE` observations apply to build code 4004, not this installer. See [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md) for installation steps and validation limits.
 
 ## Product documentation
 

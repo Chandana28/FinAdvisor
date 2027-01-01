@@ -63,10 +63,13 @@ class DemoTransaction {
     required this.amountPaise,
     required this.category,
     required this.priority,
+    this.accountType = 'Unassigned',
     this.date = '',
     this.type = 'Expense',
+    this.transferDirection = 'Unspecified',
     this.source = 'Manual',
     this.importId,
+    this.transferGroupId,
     this.attachments = const [],
   });
 
@@ -75,10 +78,13 @@ class DemoTransaction {
   final int amountPaise;
   final String category;
   final String priority;
+  final String accountType;
   final String date;
   final String type;
+  final String transferDirection;
   final String source;
   final String? importId;
+  final String? transferGroupId;
   final List<DemoAttachment> attachments;
 
   Map<String, dynamic> toJson() => {
@@ -87,10 +93,13 @@ class DemoTransaction {
     'amountPaise': amountPaise,
     'category': category,
     'priority': priority,
+    'accountType': accountType,
     'date': date,
     'type': type,
+    'transferDirection': transferDirection,
     'source': source,
     if (importId != null) 'importId': importId,
+    if (transferGroupId != null) 'transferGroupId': transferGroupId,
     'attachments': attachments
         .map((attachment) => attachment.toJson())
         .toList(),
@@ -103,10 +112,13 @@ class DemoTransaction {
       amountPaise: json['amountPaise'] as int,
       category: json['category'] as String? ?? 'Other',
       priority: json['priority'] as String? ?? 'Unclassified',
+      accountType: json['accountType'] as String? ?? 'Unassigned',
       date: json['date'] as String? ?? '',
       type: json['type'] as String? ?? 'Expense',
+      transferDirection: json['transferDirection'] as String? ?? 'Unspecified',
       source: json['source'] as String? ?? 'Manual',
       importId: json['importId'] as String?,
+      transferGroupId: json['transferGroupId'] as String?,
       attachments: (json['attachments'] as List<dynamic>? ?? []).map((value) {
         if (value is! Map<String, dynamic>) {
           throw const FormatException('Invalid transaction attachment');
@@ -121,9 +133,13 @@ class DemoTransaction {
     int? amountPaise,
     String? category,
     String? priority,
+    String? accountType,
     String? date,
     String? type,
+    String? transferDirection,
     String? importId,
+    String? transferGroupId,
+    bool clearTransferGroup = false,
     List<DemoAttachment>? attachments,
   }) {
     return DemoTransaction(
@@ -132,10 +148,15 @@ class DemoTransaction {
       amountPaise: amountPaise ?? this.amountPaise,
       category: category ?? this.category,
       priority: priority ?? this.priority,
+      accountType: accountType ?? this.accountType,
       date: date ?? this.date,
       type: type ?? this.type,
+      transferDirection: transferDirection ?? this.transferDirection,
       source: source,
-      importId: importId,
+      importId: importId ?? this.importId,
+      transferGroupId: clearTransferGroup
+          ? null
+          : transferGroupId ?? this.transferGroupId,
       attachments: attachments ?? this.attachments,
     );
   }
@@ -181,6 +202,8 @@ class CsvImportRow {
     this.category = 'Other',
     this.priority = 'Unclassified',
     this.type = 'Expense',
+    this.accountType = 'Unassigned',
+    this.transferDirection = 'Unspecified',
     this.included = true,
   });
 
@@ -190,8 +213,16 @@ class CsvImportRow {
   String category;
   String priority;
   String type;
+  String accountType;
+  String transferDirection;
   bool included;
   bool duplicate = false;
+
+  bool get hasCompleteReview =>
+      (accountType == 'Cash' || accountType == 'UPI') &&
+      (type != 'Transfer' ||
+          transferDirection == 'Outgoing' ||
+          transferDirection == 'Incoming');
 }
 
 class CsvParseResult {
