@@ -6,7 +6,7 @@ The Flutter app uses a black `#000000` background with navy `#142D4E` surfaces, 
 
 ## Android test installer
 
-The local universal debug APK is `build\app\outputs\flutter-apk\app-debug.apk` (package `com.example.finadvisor`, version `1.0.0`, build code `4005`). It includes `arm64-v8a`, `armeabi-v7a`, and `x86_64`; minimum Android API is 24 and target API is 36. The APK is about 162 MiB and is signed with the local debug key. It is for fictional-data testing only, not production distribution. No physical phone was connected or tested for this build.
+The refreshed local universal debug APK is `build\app\outputs\flutter-apk\app-debug.apk` (package `com.example.finadvisor`, version `1.0.0`, build code `4010`). It includes `arm64-v8a`, `armeabi-v7a`, and `x86_64`; minimum Android API is 24 and target API is 36. It is about 192 MiB, uses the local Android debug signing key, and its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. It is for fictional-data testing only, not production distribution. This APK has not been installed on a physical phone or emulator.
 
 To install over USB, enable USB debugging on the phone, connect it, approve the computer prompt on the phone, then run this from the repository root:
 
@@ -14,7 +14,7 @@ To install over USB, enable USB debugging on the phone, connect it, approve the 
 .\.tools\android-sdk\platform-tools\adb.exe install -r .\mobile\build\app\outputs\flutter-apk\app-debug.apk
 ```
 
-Alternatively, copy the APK to the phone and open it with the Files app. Android may ask you to allow that source to install apps; grant it only if you trust the APK, and turn the permission off afterward. Existing installs signed with a different key cannot be updated in place. Do not uninstall or clear app data if you need to preserve local test data. Create a fresh installer after source changes with `flutter build apk --debug --no-pub` from `mobile`.
+Alternatively, copy the APK to the phone and open it with the Files app. Android may ask you to allow that source to install apps; grant it only if you trust the APK, and turn the permission off afterward. An install can update an existing app only when the signing certificate matches and the new build code is higher. Existing installs signed with a different key cannot be updated in place. Do not uninstall or clear app data if you need to preserve local test data. Create a fresh installer after source changes from `mobile` with `flutter build apk --debug --no-pub --build-number <integer-greater-than-installed-build-code>`; the next code after this installer is 4011.
 
 The dashboard includes a user-set monthly savings target and shows a current progress estimate and milestone title when current-month income is recorded. Estimates use only this app's dated income/expense entries, exclude transfers/refunds, and are not an account balance; incomplete records may make them inaccurate. A blue progress bar and milestone text communicate progress without relying on color alone. Broader wellbeing guidance, greeting personalization, and goal animations remain unimplemented; avoid shame, daily streaks, and pressure notifications, and respect reduced-motion preferences.
 
@@ -54,7 +54,7 @@ Receipt upload accepts JPG/JPEG/PNG/WebP images and PDF files up to 10 MB. A bun
 
 Transaction import supports local CSV files and PDF statements. PDF statements are locally OCR-scanned (up to three pages, 10 MB), and each transaction must be on its own line beginning with an ISO `YYYY-MM-DD` date followed by a description and positive INR amount; an optional type must be Expense, Transfer, or Refund. Any invalid or missing required field rejects the entire PDF with row-level errors. Category and priority default to Other and Unclassified, respectively. Both formats show a review-before-add UI, duplicate checks, and undoable import provenance. CSV retains the 100 KB and 1000-row limits, exact paise conversion, and optional column mapping. Income/Salary is rejected; budgets are set separately in the app. Transfers/refunds remain unlinked and are not automatically reconciled. The picker may expose cloud-backed providers, so choose only local fictional files.
 
-Latest validation: `flutter analyze --no-pub` reports no issues, 48 widget tests pass, and the release-variant APK build code is 4009. The APK is signed with the Android debug certificate; physical-device and new OCR-flow testing remain outstanding.
+Latest validation on 1 January 2027: `flutter analyze --no-pub` reports no issues and all 48 widget tests pass. Debug APK build code 4010 was freshly built and inspected for package, SDK levels, ABIs, and manifest permissions. No physical device was connected; this build has not received device testing, and authentication, persistence, audio, receipt OCR, PDF OCR, backup/restore, and secure deletion remain unverified on a physical phone.
 
 Phase 2 is incomplete. Import review selections persist, repeated rows are flagged, and dashboard/budget gross expenses are limited to the current month; transfers, refunds, and invalid/undated rows are excluded. CSV rows now retain import provenance and the Activity screen offers confirmed undo for the latest import without removing manual transactions or unrelated edits. Import mapping, refund reconciliation, and full acceptance remain open.
 

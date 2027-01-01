@@ -118,7 +118,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-Flutter analysis is clean and 43 tests pass. A universal debug installer (build code 4005) was generated for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed and intended only for fictional-data testing. It has not been installed on a physical phone. On an API 36 emulator, Android reported the activity's `SECURE` flag, direct screenshots were blank, and recent-apps showed no app content; the accessibility hierarchy remained present. For APK installation steps and validation limits, see [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md).
+As of 1 January 2027, `flutter analyze --no-pub` reports no issues, `flutter test --no-pub` passes 48 tests, the browser CSV suite passes 4 tests, and `node --check` passes. The refreshed universal debug installer is build code 4010 for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed, about 192 MiB, and intended only for fictional-data testing. Its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. This build has not been installed on a physical phone or emulator. Prior API 36 emulator `FLAG_SECURE` observations apply to build code 4004, not this installer. See [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md) for installation steps and validation limits.
 
 ## Product documentation
 
