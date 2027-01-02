@@ -1018,9 +1018,10 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
             : ListView(
                 children: [
                   const Text(
-                    'Choose the Cash or UPI account for each row. Transfer '
-                    'rows need an incoming/outgoing direction; matching rows '
-                    'can be linked after import.',
+                    'Rows default to UPI, Expense, and Unclassified. Change '
+                    'these values as needed. Transfer rows need an '
+                    'incoming/outgoing direction; matching rows can be linked '
+                    'after import.',
                   ),
                   if (result.warnings.isNotEmpty)
                     Padding(
@@ -1056,7 +1057,8 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
                             },
                             title: Text(row.description),
                             subtitle: Text(
-                              '${row.date} · ${row.type} · '
+                              '${formatPaise(row.amountPaise)} · ${row.date} · '
+                              '${row.type} · '
                               '${row.duplicate ? 'Possible duplicate' : 'Review row'}',
                             ),
                           ),

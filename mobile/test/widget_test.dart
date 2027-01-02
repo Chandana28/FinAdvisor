@@ -231,6 +231,11 @@ void main() {
       description: 'Market',
       amountPaise: 100,
     );
+    expect(expense.accountType, 'UPI');
+    expect(expense.priority, 'Unclassified');
+    expect(expense.type, 'Expense');
+    expect(expense.hasCompleteReview, isTrue);
+    expense.accountType = 'Unassigned';
     expect(expense.hasCompleteReview, isFalse);
     expense.accountType = 'Cash';
     expect(expense.hasCompleteReview, isTrue);
@@ -1082,7 +1087,7 @@ void main() {
     expect(find.textContaining('Cash → UPI · Linked'), findsNWidgets(2));
   });
 
-  testWidgets('import review confirms account and transfer direction', (
+  testWidgets('import review defaults values and shows amounts', (
     tester,
   ) async {
     final rows = [
@@ -1098,6 +1103,9 @@ void main() {
         type: 'Transfer',
       ),
     ];
+    expect(rows.map((row) => row.accountType), everyElement('UPI'));
+    expect(rows.map((row) => row.priority), everyElement('Unclassified'));
+    expect(rows.first.type, 'Expense');
     List<CsvImportRow>? confirmed;
     await tester.pumpWidget(
       MaterialApp(
@@ -1129,37 +1137,26 @@ void main() {
       find.textContaining('1 incoming credit was skipped.'),
       findsOneWidget,
     );
+    expect(find.textContaining('₹10.00'), findsOneWidget);
     await tester.tap(find.text('Add selected'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Choose Cash or UPI for each included row.'),
+      find.text('Choose incoming or outgoing for each included transfer.'),
       findsOneWidget,
     );
 
-    final cashAccount = find.byKey(const ValueKey('import-account-0'));
     final reviewScrollable = find
         .descendant(
           of: find.byType(AlertDialog),
           matching: find.byType(Scrollable),
         )
         .first;
-    await tester.drag(reviewScrollable, const Offset(0, -180));
-    await tester.pumpAndSettle();
-    await tester.tap(cashAccount);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cash').last);
-    await tester.pumpAndSettle();
-
-    final upiAccount = find.byKey(const ValueKey('import-account-1'));
-    await tester.drag(reviewScrollable, const Offset(0, -180));
-    await tester.pumpAndSettle();
-    await tester.tap(upiAccount);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('UPI').last);
-    await tester.pumpAndSettle();
-
     final transferDirection = find.byKey(const ValueKey('import-direction-1'));
-    await tester.drag(reviewScrollable, const Offset(0, -120));
+    await tester.scrollUntilVisible(
+      transferDirection,
+      120,
+      scrollable: reviewScrollable,
+    );
     await tester.pumpAndSettle();
     await tester.tap(transferDirection);
     await tester.pumpAndSettle();
@@ -1169,8 +1166,9 @@ void main() {
     await tester.tap(find.text('Add selected'));
     await tester.pumpAndSettle();
     expect(confirmed, hasLength(2));
-    expect(confirmed!.first.accountType, 'Cash');
+    expect(confirmed!.first.accountType, 'UPI');
     expect(confirmed!.last.accountType, 'UPI');
+    expect(confirmed!.first.priority, 'Unclassified');
     expect(confirmed!.last.transferDirection, 'Incoming');
   });
 

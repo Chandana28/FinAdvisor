@@ -202,7 +202,7 @@ class CsvImportRow {
     this.category = 'Other',
     this.priority = 'Unclassified',
     this.type = 'Expense',
-    this.accountType = 'Unassigned',
+    this.accountType = 'UPI',
     this.transferDirection = 'Unspecified',
     this.included = true,
   });
