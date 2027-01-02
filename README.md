@@ -22,7 +22,7 @@ Open [the browser prototype](prototype/index.html) in a modern browser. No insta
 
 For CSV import, select [the fictional sample](prototype/sample-expenses.csv). See the [prototype guide](prototype/README.md) for the supported format and limitations.
 
-The Android demo also offers device-local voice dictation with editable description, amount, and date suggestions; a transaction date picker defaulting to today; encrypted voice notes; on-device receipt/PDF OCR; and reviewable CSV imports. Speech recognition requires Android 12+ with an available on-device recognizer; receipt OCR uses a bundled Latin-script model. Statement PDF OCR is constrained to up to three pages with one transaction per line and ISO or Indian day/month/year dates, not a general bank-statement parser. User testing of APK 4011 reported incomplete dictation fields, a text-only date field, and unreadable PDFs; APK 4012 contains follow-up fixes and awaits retest. Device and statement-format details were not recorded. Transfers are not auto-matched, and refunds intentionally remain unlinked and excluded from spending for MVP.
+The Android demo also offers device-local voice dictation that extracts descriptions and INR amounts spoken as English number words or digits. An explicit spoken date overrides the form's default; if no date is spoken, the transaction keeps today's date. Dictated fields remain editable. Speech recognition requires Android 12+ with an available on-device recognizer; document OCR uses a bundled Latin-script model. The app also includes encrypted voice notes, on-device receipt, invoice, and statement PDF OCR, and reviewable CSV imports. PDF files are bounded to 50 MB and 50 pages (25,000 statement transactions). Statement import supports one-line dated rows, Google Pay payment/UPI Lite blocks, and an ICICI-style table using OCR-preserved withdrawal/deposit columns. Incoming credits and unclear rows are reported in review instead of being silently treated as expenses. Arbitrary PDF layouts are not guaranteed. Flutter CSV imports are bounded to 10 MB and 25,000 rows. The browser prototype retains its smaller 100 KB/1,000-row demo limit. User testing of APK 4011 reported incomplete dictation fields, a text-only date field, and unreadable PDFs; APK 4017 includes follow-up statement-format support, the redesigned launcher logo, larger import limits, and audio-form validation, and awaits device retest. Transfers are not auto-matched, and refunds intentionally remain unlinked and excluded from spending for MVP.
 
 ## Delivery progress
 
@@ -30,10 +30,10 @@ The Android demo also offers device-local voice dictation with editable descript
 |---|---|---|
 | [x] 0. Discovery and decisions | Complete | Initial product, privacy, Android, Flutter, and profile decisions recorded. |
 | [x] 1. Prototype and feasibility | Complete | Browser and Flutter UI foundations, APK build, emulator launch, and Android feasibility verified. |
-| [~] 2. MVP build | Incomplete | Cash/UPI attribution and user-confirmed transfer linking are implemented; provider-specific UPI formats, broader reconciliation, and acceptance requirements remain open. Refunds remain unlinked and excluded from spending for MVP. |
+| [~] 2. MVP build | Incomplete | Cash/UPI attribution and user-confirmed transfer linking are implemented; limited Google Pay/ICICI-style PDF adapters now exist, while broader format coverage, reconciliation, and acceptance requirements remain open. Refunds remain unlinked and excluded from spending for MVP. |
 | [~] 3. Hardening and pilot | In progress | Security, privacy, accessibility, performance, recovery, and pilot gates pass. |
 | [ ] 4. Controlled launch | Not started | Published app, support process, incident handling, and voluntary feedback process active. |
-| [ ] 5. Expansion | Not started | Statement PDF parsing, broader OCR/formats, platforms, backup, and local AI each require separate acceptance gates. |
+| [ ] 5. Expansion | Not started | Broader statement-PDF parsing, OCR/formats, platforms, backup, and local AI each require separate acceptance gates. |
 
 Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
@@ -41,7 +41,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 
 - Android only, with minimum API 24 retained for now; the physical pilot device and final support matrix remain to be agreed.
 - India and INR; the MVP account scope is cash and UPI.
-- No provider-specific UPI statement format has been selected. Generic mapped CSV remains a demo flow, not a supported provider adapter.
+- The PDF importer has limited Google Pay and ICICI-style statement adapters; broader provider coverage remains unapproved. Generic mapped CSV is a demo flow, not a provider-specific adapter.
 - Local registration continues to require both email and phone; neither is verified or used for recovery.
 - Strict local-only/no-export remains the current policy. Feasibility evaluation of user-initiated encrypted backup is authorized only as a separate exception; no backup/export is approved or implemented.
 - Use Need, Want, and Unclassified, treating “need” and “necessity” as synonyms. MVP guidance is limited to transparent, explainable rule-based observations, not individualized financial recommendations.
@@ -76,7 +76,7 @@ Use `[x]` for complete, `[~]` for active work, and `[ ]` for not started.
 - [x] Emulator verified the manual expense dialog and exact paise display for a `125.50` entry.
 - [x] Manual entries persist in secure storage in app-owned JSON and support tap-to-edit and confirmed delete.
 - [x] Emulator verified process-restart reload of an exact-paise transaction persisted through Android secure storage.
-- [x] CSV import foundation includes local file selection, exact header validation, 100 KB/1000-row limits, exact paise parsing, malformed UTF-8 handling, and review-before-add UI.
+- [x] Flutter CSV import supports local files up to 10 MB and 25,000 rows with exact paise parsing and review-before-add; the browser prototype retains its separate 100 KB/1,000-row limit.
 - [ ] Secure storage migration, app-lock behavior, backup exclusion, and account-deletion security verified.
 
 ### Phase 2: MVP build
@@ -127,7 +127,7 @@ node --test .\prototype\csv.test.js
 node --check .\prototype\app.js
 ```
 
-As of 2 January 2027, `flutter analyze --no-pub` reports no issues and `flutter test --no-pub` passes all 57 tests; the browser CSV suite passes 4 tests and `node --check` passes. The refreshed universal debug installer is build code 4012 for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed, about 192 MiB, and intended only for fictional-data testing. Its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. APK 4012 awaits device retest; APK 4011 was user-tested with issues recorded above. Prior API 36 emulator `FLAG_SECURE` observations apply to build code 4004, not this installer. See [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md) for installation steps and validation limits.
+As of 2 January 2027, `flutter analyze --no-pub` reports no issues and `flutter test --no-pub` passes all 62 tests; the browser CSV suite passes 4 tests and `node --check` passes. The refreshed universal debug installer is build code 4017 for `arm64-v8a`, `armeabi-v7a`, and `x86_64`; it is debug-signed, about 193 MiB, and intended only for fictional-data testing. Its inspected manifest declares no `INTERNET` or `ACCESS_NETWORK_STATE` permission. APK 4017 awaits device retest; APK 4011 was user-tested with issues recorded above. Prior API 36 emulator `FLAG_SECURE` observations apply to build code 4004, not this installer. See [HANDOFF.md](HANDOFF.md) and the [mobile guide](mobile/README.md) for installation steps and validation limits.
 
 ## Product documentation
 

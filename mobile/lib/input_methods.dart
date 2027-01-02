@@ -394,7 +394,11 @@ class ReceiptTransactionDraft {
   final String? date;
 
   static ReceiptTransactionDraft parse(String recognizedText) {
-    final date = RegExp(r'\b\d{4}-\d{2}-\d{2}\b').firstMatch(recognizedText);
+    final dateMatch = RegExp(
+      r'(?<!\d)(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|'
+      r'\d{1,2}[-/.]\d{1,2}[-/.]\d{4})(?!\d)',
+    ).firstMatch(recognizedText);
+    final date = dateMatch == null ? null : _normalizeReceiptDate(dateMatch[0]!);
     final labeledAmount = RegExp(
       r'(?:grand\s+total|total|amount\s+paid|amount)\D{0,18}(?:₹|INR\s*|Rs\.?\s*)?([\d,]+(?:\.\d{1,2})?)',
       caseSensitive: false,
@@ -423,7 +427,28 @@ class ReceiptTransactionDraft {
       description: description,
       recognizedText: recognizedText,
       amount: amount,
-      date: date?.group(0),
+      date: date,
     );
+  }
+
+  static String? _normalizeReceiptDate(String value) {
+    final parts = value.split(RegExp(r'[-/.]'));
+    if (parts.length != 3) return null;
+    final numbers = parts.map(int.tryParse).toList();
+    if (numbers.any((part) => part == null)) return null;
+    final yearFirst = parts.first.length == 4;
+    final year = numbers[yearFirst ? 0 : 2]!;
+    final month = numbers[1]!;
+    final day = numbers[yearFirst ? 2 : 0]!;
+    if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) {
+      return null;
+    }
+    final parsed = DateTime(year, month, day);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) {
+      return null;
+    }
+    return '${year.toString().padLeft(4, '0')}-'
+        '${month.toString().padLeft(2, '0')}-'
+        '${day.toString().padLeft(2, '0')}';
   }
 }

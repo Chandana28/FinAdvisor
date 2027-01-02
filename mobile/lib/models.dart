@@ -229,12 +229,14 @@ class CsvParseResult {
   CsvParseResult({
     required this.rows,
     required this.errors,
+    this.warnings = const [],
     this.headers = const [],
     this.sourceRecords = const [],
   });
 
   final List<CsvImportRow> rows;
   final List<String> errors;
+  final List<String> warnings;
   final List<String> headers;
   final List<CsvSourceRecord> sourceRecords;
 
@@ -266,13 +268,14 @@ class CsvColumnMapping {
 }
 
 class CsvImportParser {
-  static const maxBytes = 100 * 1024;
+  static const maxBytes = 10 * 1024 * 1024;
+  static const maxRows = 25000;
 
   static Future<CsvParseResult> parseStream(Stream<List<int>> stream) async {
     final buffer = BytesBuilder(copy: false);
     await for (final chunk in stream) {
       if (buffer.length + chunk.length > maxBytes) {
-        return CsvParseResult(rows: [], errors: ['File exceeds 100 KB']);
+        return CsvParseResult(rows: [], errors: ['File exceeds 10 MB']);
       }
       buffer.add(chunk);
     }
@@ -281,7 +284,7 @@ class CsvImportParser {
 
   static CsvParseResult parse(List<int> bytes, {CsvColumnMapping? mapping}) {
     if (bytes.length > maxBytes) {
-      return CsvParseResult(rows: [], errors: ['File exceeds 100 KB']);
+      return CsvParseResult(rows: [], errors: ['File exceeds 10 MB']);
     }
 
     String text;
@@ -324,10 +327,10 @@ class CsvImportParser {
 
     final selectedColumns =
         mapping ?? const CsvColumnMapping(date: 0, description: 1, amount: 2);
-    if (records.length - 1 > 1000) {
+    if (records.length - 1 > maxRows) {
       return CsvParseResult(
         rows: [],
-        errors: ['File exceeds 1000 transactions'],
+        errors: ['File exceeds $maxRows transactions'],
       );
     }
     return _parseMappedRecords(header, records, selectedColumns);
@@ -344,10 +347,10 @@ class CsvImportParser {
         headers: source.headers,
       );
     }
-    if (source.sourceRecords.length > 1000) {
+    if (source.sourceRecords.length > maxRows) {
       return CsvParseResult(
         rows: [],
-        errors: ['File exceeds 1000 transactions'],
+        errors: ['File exceeds $maxRows transactions'],
         headers: source.headers,
       );
     }
@@ -496,10 +499,35 @@ class _CsvRecord {
 }
 
 class PdfStatementParser {
-  static const maxRows = 1000;
+  static const maxRows = 25000;
+  static final _googlePayDate = RegExp(
+    r'^(\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4})(?:\s|$)',
+  );
+  static final _iciciDate = RegExp(
+    r'^\s*\d{1,6}\s+(\d{1,2}[./-]\d{1,2}[./-]\d{4})(?=\s|$)',
+  );
+  static final _currencyAmount = RegExp(
+    r'(?:₹|INR\s*|Rs\.?\s*)([\d][\d,]*(?:\.\d{1,2})?)',
+    caseSensitive: false,
+  );
+  static final _numericAmount = RegExp(r'\d[\d,]*(?:\.\d{1,2})?');
 
   static CsvParseResult parse(String text) {
     final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final lower = normalized.toLowerCase();
+    if (lower.contains('transaction statement') &&
+        lower.contains('upi reference number')) {
+      return _parseGooglePay(normalized);
+    }
+    if (lower.contains('statement of transactions') &&
+        lower.contains('withdrawal') &&
+        lower.contains('deposit')) {
+      return _parseIciciTable(normalized);
+    }
+    return _parseDatedRows(normalized);
+  }
+
+  static CsvParseResult _parseDatedRows(String normalized) {
     final rows = <CsvImportRow>[];
     final errors = <String>[];
     var candidateRows = 0;
@@ -587,6 +615,340 @@ class PdfStatementParser {
       return CsvParseResult(rows: [], errors: errors);
     }
     return CsvParseResult(rows: rows, errors: const []);
+  }
+
+  static CsvParseResult _parseGooglePay(String text) {
+    final blocks = <List<String>>[];
+    List<String>? current;
+    for (final rawLine in text.split('\n')) {
+      final line = rawLine.trim();
+      if (_googlePayDate.hasMatch(line)) {
+        current = [line];
+        blocks.add(current);
+      } else if (current != null) {
+        current.add(line);
+      }
+    }
+
+    final rows = <CsvImportRow>[];
+    final errors = <String>[];
+    final warnings = <String>[];
+    var skippedCredits = 0;
+    var skippedRows = 0;
+    for (final block in blocks) {
+      if (rows.length + skippedCredits + skippedRows >= maxRows) {
+        errors.add('PDF exceeds $maxRows transactions');
+        break;
+      }
+      final content = block.join('\n');
+      if (RegExp(
+        r'\bReceived\s+from\b',
+        caseSensitive: false,
+      ).hasMatch(content)) {
+        skippedCredits++;
+        continue;
+      }
+
+      final isTopUp = RegExp(
+        r'\btop[\s-]?up\s+to\s+UPI\s+Lite\b',
+        caseSensitive: false,
+      ).hasMatch(content);
+      String? actionLine;
+      for (final line in block) {
+        if (RegExp(
+          isTopUp ? r'\btop[\s-]?up\s+to\s+UPI\s+Lite\b' : r'\bPaid\s+to\b',
+          caseSensitive: false,
+        ).hasMatch(line)) {
+          actionLine = line;
+          break;
+        }
+      }
+      if (actionLine == null) {
+        skippedRows++;
+        continue;
+      }
+
+      final date = _normalizeMonthNameDate(block.first);
+      if (date == null) {
+        errors.add('PDF row: invalid Google Pay transaction date');
+        continue;
+      }
+      final amountText =
+          _currencyAmount.firstMatch(content)?.group(1) ??
+          RegExp(r'([\d][\d,]*(?:\.\d{1,2})?)\s*$')
+              .firstMatch(actionLine)
+              ?.group(1);
+      final amountPaise = amountText == null
+          ? null
+          : DemoTransaction.parseAmountPaise(amountText.replaceAll(',', ''));
+      if (amountPaise == null) {
+        errors.add('PDF row $date: could not read a positive INR amount');
+        continue;
+      }
+
+      final description = isTopUp
+          ? 'UPI Lite top-up'
+          : _googlePayDescription(actionLine);
+      if (description.isEmpty || description.length > 100) {
+        errors.add('PDF row $date: invalid transaction description');
+        continue;
+      }
+      rows.add(
+        CsvImportRow(
+          date: date,
+          description: description,
+          amountPaise: amountPaise,
+          type: isTopUp ? 'Transfer' : 'Expense',
+          transferDirection: isTopUp ? 'Outgoing' : 'Unspecified',
+        ),
+      );
+    }
+
+    if (skippedCredits > 0) {
+      warnings.add(
+        '$skippedCredits incoming credits were skipped; this import supports '
+        'expenses and transfers, not income.',
+      );
+    }
+    if (skippedRows > 0) {
+      warnings.add(
+        '$skippedRows statement rows were not recognized as outgoing '
+        'payments or UPI Lite top-ups.',
+      );
+    }
+    if (errors.isNotEmpty) {
+      return CsvParseResult(rows: [], errors: errors, warnings: warnings);
+    }
+    if (rows.isEmpty) {
+      errors.add('PDF has no supported outgoing transaction rows.');
+    }
+    return CsvParseResult(rows: rows, errors: errors, warnings: warnings);
+  }
+
+  static String _googlePayDescription(String line) {
+    final paidTo = RegExp(
+      r'\bPaid\s+to\s+(.+)$',
+      caseSensitive: false,
+    ).firstMatch(line);
+    if (paidTo == null) return '';
+    var description = paidTo.group(1)!.trim();
+    final currency = _currencyAmount.firstMatch(description);
+    if (currency != null) {
+      description = description.substring(0, currency.start).trim();
+    } else {
+      description = description
+          .replaceFirst(RegExp(r'\s+[\d][\d,]*(?:\.\d{1,2})?\s*$'), '')
+          .trim();
+    }
+    return description.replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  static CsvParseResult _parseIciciTable(String text) {
+    final lines = text.split('\n');
+    final rowStart = <int>[];
+    final dateMatches = <RegExpMatch>[];
+    int? withdrawalColumn;
+    int? depositColumn;
+    int? balanceColumn;
+    for (var index = 0; index < lines.length; index++) {
+      final lower = lines[index].toLowerCase();
+      final withdrawal = lower.indexOf('withdrawal');
+      final deposit = lower.indexOf('deposit');
+      final balance = lower.indexOf('balance');
+      if (withdrawal >= 0) withdrawalColumn = withdrawal;
+      if (deposit >= 0) depositColumn = deposit;
+      if (balance >= 0) balanceColumn = balance;
+      final match = _iciciDate.firstMatch(lines[index]);
+      if (match != null) {
+        rowStart.add(index);
+        dateMatches.add(match);
+      }
+    }
+
+    final rows = <CsvImportRow>[];
+    final errors = <String>[];
+    final warnings = <String>[];
+    var skippedCredits = 0;
+    var skippedAmbiguousRows = 0;
+    for (var rowIndex = 0; rowIndex < rowStart.length; rowIndex++) {
+      if (rowIndex >= maxRows) {
+        errors.add('PDF exceeds $maxRows transactions');
+        break;
+      }
+      final lineIndex = rowStart[rowIndex];
+      final line = lines[lineIndex];
+      final match = dateMatches[rowIndex];
+      final tailOffset = match.end;
+      final amounts = _numericAmount.allMatches(line.substring(tailOffset));
+      final amountMatches = amounts.toList();
+      final nextRow = rowIndex + 1 < rowStart.length
+          ? rowStart[rowIndex + 1]
+          : lines.length;
+      final description = _iciciDescription(lines, lineIndex + 1, nextRow);
+      if (amountMatches.isEmpty || description.isEmpty) {
+        skippedAmbiguousRows++;
+        continue;
+      }
+
+      if (withdrawalColumn == null || depositColumn == null) {
+        skippedAmbiguousRows++;
+        continue;
+      }
+      final withdrawalCenter = balanceColumn == null
+          ? withdrawalColumn + 'withdrawal'.length ~/ 2
+          : (withdrawalColumn + depositColumn) ~/ 2;
+      final depositCenter = balanceColumn == null
+          ? depositColumn + 'deposit'.length ~/ 2
+          : (depositColumn + balanceColumn) ~/ 2;
+      var amountMatch = amountMatches.first;
+      var closestColumnDistance = _iciciColumnDistance(
+        tailOffset + amountMatch.start + amountMatch.group(0)!.length ~/ 2,
+        withdrawalCenter,
+        depositCenter,
+      );
+      for (final candidate in amountMatches.skip(1)) {
+        final distance = _iciciColumnDistance(
+          tailOffset + candidate.start + candidate.group(0)!.length ~/ 2,
+          withdrawalCenter,
+          depositCenter,
+        );
+        if (distance < closestColumnDistance) {
+          amountMatch = candidate;
+          closestColumnDistance = distance;
+        }
+      }
+      final amountCenter =
+          tailOffset + amountMatch.start + amountMatch.group(0)!.length ~/ 2;
+      final withdrawalDistance = (amountCenter - withdrawalCenter).abs();
+      final depositDistance = (amountCenter - depositCenter).abs();
+      if ((withdrawalDistance - depositDistance).abs() < 2) {
+        skippedAmbiguousRows++;
+        continue;
+      }
+      if (depositDistance < withdrawalDistance) {
+        skippedCredits++;
+        continue;
+      }
+
+      final date = _normalizeStatementDate(match.group(1)!);
+      final amountPaise = DemoTransaction.parseAmountPaise(
+        amountMatch.group(0)!.replaceAll(',', ''),
+      );
+      if (date == null || amountPaise == null) {
+        errors.add('PDF row ${lineIndex + 1}: invalid date or amount');
+        continue;
+      }
+      final block = lines.sublist(lineIndex + 1, nextRow).join('\n');
+      final isRecurringDeposit = RegExp(
+        r'\bto\s+RD\s+ac\b',
+        caseSensitive: false,
+      ).hasMatch(block);
+      final isTransfer = RegExp(
+        r'\bUPI\s+LITE\b|\bUPL/|\bto\s+RD\s+ac\b|self\s+transfer|internal\s+fund\s+transfer',
+        caseSensitive: false,
+      ).hasMatch(block);
+      rows.add(
+        CsvImportRow(
+          date: date,
+          description: isRecurringDeposit
+              ? 'Recurring deposit transfer'
+              : description,
+          amountPaise: amountPaise,
+          type: isTransfer ? 'Transfer' : 'Expense',
+          transferDirection: isTransfer ? 'Outgoing' : 'Unspecified',
+        ),
+      );
+    }
+
+    if (skippedCredits > 0) {
+      warnings.add(
+        '$skippedCredits deposits/credits were skipped; this import supports '
+        'expenses and transfers, not income.',
+      );
+    }
+    if (skippedAmbiguousRows > 0) {
+      warnings.add(
+        '$skippedAmbiguousRows rows could not be identified confidently and '
+        'were skipped.',
+      );
+    }
+    if (errors.isNotEmpty) {
+      return CsvParseResult(rows: [], errors: errors, warnings: warnings);
+    }
+    if (rows.isEmpty) {
+      errors.add(
+        'PDF has no readable withdrawals. Check that the OCR preserved the '
+        'withdrawal and deposit columns.',
+      );
+    }
+    return CsvParseResult(rows: rows, errors: errors, warnings: warnings);
+  }
+
+  static int _iciciColumnDistance(int position, int withdrawal, int deposit) {
+    final withdrawalDistance = (position - withdrawal).abs();
+    final depositDistance = (position - deposit).abs();
+    return withdrawalDistance < depositDistance
+        ? withdrawalDistance
+        : depositDistance;
+  }
+
+  static String _iciciDescription(List<String> lines, int start, int end) {
+    final ignored = RegExp(
+      r'^(?:UPI/|UPL/|ACH/|NACH/|BANK/|AMOUNT\s*\(INR\)|'
+      r'CHEQUE NUMBER|TRANSACTION REMARKS|WWW\.|NEVER SHARE|'
+      r'PLEASE CALL|SINCERELY|TEAM ICICI)',
+      caseSensitive: false,
+    );
+    for (final rawLine in lines.sublist(start, end)) {
+      final description = rawLine.trim();
+      if (description.isEmpty || ignored.hasMatch(description)) continue;
+      if (description.length <= 100) return description;
+    }
+    return '';
+  }
+
+  static String? _normalizeMonthNameDate(String line) {
+    final match = _googlePayDate.firstMatch(line.trim());
+    if (match == null) return null;
+    final date = RegExp(r'^(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})$')
+        .firstMatch(match.group(1)!);
+    if (date == null) return null;
+    const months = {
+      'jan': 1,
+      'january': 1,
+      'feb': 2,
+      'february': 2,
+      'mar': 3,
+      'march': 3,
+      'apr': 4,
+      'april': 4,
+      'may': 5,
+      'jun': 6,
+      'june': 6,
+      'jul': 7,
+      'july': 7,
+      'aug': 8,
+      'august': 8,
+      'sep': 9,
+      'september': 9,
+      'oct': 10,
+      'october': 10,
+      'nov': 11,
+      'november': 11,
+      'dec': 12,
+      'december': 12,
+    };
+    final day = int.parse(date.group(1)!);
+    final month = months[date.group(2)!.toLowerCase()];
+    final year = int.parse(date.group(3)!);
+    if (month == null) return null;
+    final parsed = DateTime(year, month, day);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) {
+      return null;
+    }
+    return '${year.toString().padLeft(4, '0')}-'
+        '${month.toString().padLeft(2, '0')}-'
+        '${day.toString().padLeft(2, '0')}';
   }
 
   static String? _normalizeStatementDate(String value) {

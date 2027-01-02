@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:finadvisor/main.dart';
 import 'package:finadvisor/input_methods.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -260,6 +261,19 @@ void main() {
     expect(receipt.description, 'Green Market');
     expect(receipt.amount, '125.50');
     expect(receipt.date, '2026-11-25');
+
+    final invoice = ReceiptTransactionDraft.parse(
+      'TAX INVOICE\nGreen Market\nDate: 25/11/2026\n'
+      'Tomatoes ₹40.00\nOnions ₹30.00\nGrand Total ₹70.00',
+    );
+    expect(invoice.description, 'Green Market');
+    expect(invoice.amount, '70.00');
+    expect(invoice.date, '2026-11-25');
+
+    final invalidDate = ReceiptTransactionDraft.parse(
+      'Market\nDate: 31/02/2026\nTotal ₹70.00',
+    );
+    expect(invalidDate.date, isNull);
   });
 
   test(
@@ -379,6 +393,101 @@ void main() {
 
     expect(result.rows, isEmpty);
     expect(result.errors.single, contains('PDF has no transaction rows'));
+  });
+
+  test('PDF parser reads Google Pay payments and skips incoming credits', () {
+    final result = PdfStatementParser.parse(
+      'Transaction statement\n'
+      'Date & time Transaction details Amount\n'
+      '01 Dec, 2026\n'
+      '08:45 AM\n'
+      'Paid to Market One ₹1,250.50\n'
+      'UPI reference number: 123456789012\n'
+      'Paid by Sample Bank\n'
+      '02 Dec, 2026 Top-up to UPI Lite ₹500.00\n'
+      'UPI reference number: 123456789013\n'
+      '03 Dec, 2026 Received from Example Person ₹800.00\n'
+      'UPI reference number: 123456789014\n',
+    );
+
+    expect(result.errors, isEmpty);
+    expect(result.rows, hasLength(2));
+    expect(result.rows.first.date, '2026-12-01');
+    expect(result.rows.first.description, 'Market One');
+    expect(result.rows.first.amountPaise, 125050);
+    expect(result.rows.first.type, 'Expense');
+    expect(result.rows.last.description, 'UPI Lite top-up');
+    expect(result.rows.last.amountPaise, 50000);
+    expect(result.rows.last.type, 'Transfer');
+    expect(result.rows.last.transferDirection, 'Outgoing');
+    expect(result.warnings.single, contains('1 incoming credits were skipped'));
+  });
+
+  test('PDF parser reads ICICI table columns and excludes deposits', () {
+    final header =
+        '${'S No.'.padRight(10)}'
+        '${'Transaction Date'.padRight(30)}'
+        '${'Cheque Number'.padRight(15)}'
+        '${'Transaction Remarks'.padRight(30)}'
+        '${'Withdrawal Amount (INR)'.padRight(26)}'
+        '${'Deposit Amount (INR)'.padRight(24)}'
+        'Balance (INR)';
+    String row(
+      int number,
+      String date, {
+      String cheque = '',
+      String? withdrawal,
+      String? deposit,
+      required String balance,
+    }) {
+      final prefix = '${number.toString().padRight(8)}$date';
+      return '${prefix.padRight(55)}'
+          '${cheque.padRight(30)}'
+          '${(withdrawal ?? '').padLeft(26).padRight(26)}'
+          '${(deposit ?? '').padLeft(24).padRight(24)}'
+          '$balance';
+    }
+
+    final result = PdfStatementParser.parse(
+      'Statement of Transactions in Account\n'
+      '$header\n'
+      '${row(1, '02.12.2026', cheque: '123456789012', withdrawal: '1,534.00', balance: '175,061.59')}\n'
+      'Market One\n'
+      'UPI/Market One/SAMPLE/123456789012\n'
+      '${row(2, '03.12.2026', deposit: '27.00', balance: '175,088.59')}\n'
+      'Payroll\n'
+      '${row(3, '04.12.2026', withdrawal: '500.00', balance: '174,588.59')}\n'
+      'UPI LITE top-up\n'
+      '${row(4, '05.12.2026', withdrawal: '15,000.00', balance: '159,588.59')}\n'
+      'Debit trxn\n'
+      'To RD Ac no\n',
+    );
+
+    expect(result.errors, isEmpty);
+    expect(result.rows, hasLength(3));
+    expect(result.rows.first.date, '2026-12-02');
+    expect(result.rows.first.description, 'Market One');
+    expect(result.rows.first.amountPaise, 153400);
+    expect(result.rows.first.type, 'Expense');
+    expect(result.rows[1].description, 'UPI LITE top-up');
+    expect(result.rows[1].amountPaise, 50000);
+    expect(result.rows[1].type, 'Transfer');
+    expect(result.rows.last.description, 'Recurring deposit transfer');
+    expect(result.rows.last.amountPaise, 1500000);
+    expect(result.rows.last.type, 'Transfer');
+    expect(result.warnings.single, contains('1 deposits/credits were skipped'));
+  });
+
+  test('PDF statement parser accepts rows beyond the previous limit', () {
+    final text = List.generate(
+      1001,
+      (index) => '2026-11-25 | Market $index | 1.00',
+    ).join('\n');
+
+    final result = PdfStatementParser.parse(text);
+
+    expect(result.errors, isEmpty);
+    expect(result.rows, hasLength(1001));
   });
 
   test('CSV parser maps reordered columns without relaxing row validation', () {
@@ -538,8 +647,28 @@ void main() {
     }
 
     final result = await CsvImportParser.parseStream(chunks());
-    expect(result.errors, contains('File exceeds 100 KB'));
+    expect(result.errors, contains('File exceeds 10 MB'));
     expect(chunksRead, 2);
+  });
+
+  test('CSV parser accepts up to 25,000 rows and rejects additional rows', () {
+    const header = 'date,description,amount\n';
+    const row = '2026-11-25,Market,1.00\n';
+    final atLimit = CsvImportParser.parse(
+      utf8.encode('$header${List.filled(CsvImportParser.maxRows, row).join()}'),
+    );
+    expect(atLimit.errors, isEmpty);
+    expect(atLimit.rows, hasLength(CsvImportParser.maxRows));
+
+    final overLimit = CsvImportParser.parse(
+      utf8.encode(
+        '$header${List.filled(CsvImportParser.maxRows + 1, row).join()}',
+      ),
+    );
+    expect(
+      overLimit.errors,
+      contains('File exceeds ${CsvImportParser.maxRows} transactions'),
+    );
   });
 
   test('classification is deterministic and separate by concept', () {
@@ -938,6 +1067,8 @@ void main() {
       of: cashRow,
       matching: find.byTooltip('Link transfer rows'),
     );
+    await tester.ensureVisible(linkButton);
+    await tester.pumpAndSettle();
     await tester.tap(linkButton);
     await tester.pumpAndSettle();
     final transferOption = find.descendant(
@@ -977,7 +1108,11 @@ void main() {
                 confirmed = await showDialog<List<CsvImportRow>>(
                   context: context,
                   builder: (_) => CsvReviewDialog(
-                    result: CsvParseResult(rows: rows, errors: const []),
+                    result: CsvParseResult(
+                      rows: rows,
+                      errors: const [],
+                      warnings: const ['1 incoming credit was skipped.'],
+                    ),
                   ),
                 );
               },
@@ -989,6 +1124,11 @@ void main() {
     );
     await tester.tap(find.text('Open review'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Import notes:'), findsOneWidget);
+    expect(
+      find.textContaining('1 incoming credit was skipped.'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Add selected'));
     await tester.pumpAndSettle();
     expect(
@@ -997,21 +1137,30 @@ void main() {
     );
 
     final cashAccount = find.byKey(const ValueKey('import-account-0'));
-    await tester.ensureVisible(cashAccount);
+    final reviewScrollable = find
+        .descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.drag(reviewScrollable, const Offset(0, -180));
+    await tester.pumpAndSettle();
     await tester.tap(cashAccount);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cash').last);
     await tester.pumpAndSettle();
 
     final upiAccount = find.byKey(const ValueKey('import-account-1'));
-    await tester.ensureVisible(upiAccount);
+    await tester.drag(reviewScrollable, const Offset(0, -180));
+    await tester.pumpAndSettle();
     await tester.tap(upiAccount);
     await tester.pumpAndSettle();
     await tester.tap(find.text('UPI').last);
     await tester.pumpAndSettle();
 
     final transferDirection = find.byKey(const ValueKey('import-direction-1'));
-    await tester.ensureVisible(transferDirection);
+    await tester.drag(reviewScrollable, const Offset(0, -120));
+    await tester.pumpAndSettle();
     await tester.tap(transferDirection);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Incoming').last);
@@ -1467,9 +1616,93 @@ void main() {
     await tester.tap(dateField);
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
-    await tester.tap(find.text('Cancel').last);
-    await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'dictation fills words and digits and preserves today without a date',
+    (tester) async {
+      const channel = MethodChannel('truenorthspend/input');
+      var transcript =
+          'I spent one hundred and twenty five rupees at Green Market';
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'transcribe') return transcript;
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+
+      await tester.pumpWidget(testApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Activity'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add expense'));
+      await tester.pumpAndSettle();
+
+      final dateField = find.widgetWithText(TextFormField, 'Date (YYYY-MM-DD)');
+      final today = DateTime.now();
+      final expectedToday =
+          '${today.year.toString().padLeft(4, '0')}-'
+          '${today.month.toString().padLeft(2, '0')}-'
+          '${today.day.toString().padLeft(2, '0')}';
+      final dateController = tester
+          .widget<TextFormField>(dateField)
+          .controller!;
+      expect(dateController.text, expectedToday);
+
+      final dictateButton = find.text('Dictate fields');
+      await tester.ensureVisible(dictateButton);
+      await tester.tap(dictateButton);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.widgetWithText(TextFormField, 'Description'),
+            )
+            .controller!
+            .text,
+        'Green Market',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.widgetWithText(TextFormField, 'Amount (INR)'),
+            )
+            .controller!
+            .text,
+        '125',
+      );
+      expect(dateController.text, expectedToday);
+
+      transcript = 'Paid ₹1,250.50 at City Cafe';
+      await tester.ensureVisible(dictateButton);
+      await tester.tap(dictateButton);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.widgetWithText(TextFormField, 'Description'),
+            )
+            .controller!
+            .text,
+        'City Cafe',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.widgetWithText(TextFormField, 'Amount (INR)'),
+            )
+            .controller!
+            .text,
+        '1250.50',
+      );
+      expect(dateController.text, expectedToday);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+    },
+  );
 
   test('interrupted deletion can resume from each storage failure', () async {
     for (final failingKey in [
@@ -1590,7 +1823,7 @@ void main() {
     expect(find.text('Add fictional transaction'), findsOneWidget);
     expect(find.text('Dictate fields'), findsOneWidget);
     expect(find.text('Record voice note'), findsOneWidget);
-    expect(find.text('Scan receipt'), findsOneWidget);
+    expect(find.text('Scan receipt or bill'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
     expect(find.text('TrueNorthSpend is locked'), findsOneWidget);

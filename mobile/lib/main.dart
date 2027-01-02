@@ -517,11 +517,15 @@ class _TransactionDialogState extends State<TransactionDialog> {
         allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
       );
       if (picked == null) return;
+      final isPdf = picked.name.toLowerCase().endsWith('.pdf');
+      final maxBytes = (isPdf ? 50 : 10) * 1024 * 1024;
       final buffer = BytesBuilder(copy: false);
       await for (final chunk in picked.readAsByteStream()) {
-        if (buffer.length + chunk.length > 10 * 1024 * 1024) {
-          throw const FormatException(
-            'Receipt files must be 10 MB or smaller.',
+        if (buffer.length + chunk.length > maxBytes) {
+          throw FormatException(
+            isPdf
+                ? 'Receipt or invoice PDFs must be 50 MB or smaller.'
+                : 'Receipt images must be 10 MB or smaller.',
           );
         }
         buffer.add(chunk);
@@ -575,7 +579,7 @@ class _TransactionDialogState extends State<TransactionDialog> {
         context: context,
         builder: (context) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Review receipt scan'),
+            title: const Text('Review receipt or bill scan'),
             content: SizedBox(
               width: 420,
               child: ListView(
@@ -715,13 +719,16 @@ class _TransactionDialogState extends State<TransactionDialog> {
                   OutlinedButton.icon(
                     onPressed: processingInput ? null : _uploadReceipt,
                     icon: const Icon(Icons.receipt_long_outlined),
-                    label: const Text('Scan receipt'),
+                    label: const Text('Scan receipt or bill'),
                   ),
                 ],
               ),
               const Text(
-                'Speech recognition and receipt scanning run on this device. '
-                'Use local files only.',
+                'Speech recognition and receipt/invoice scanning run on this '
+                'device. A receipt or bill suggests one expense using its '
+                'detected total; review and edit it before saving. Use local '
+                'files only. PDFs are limited to 50 MB and 50 pages; images '
+                'are limited to 10 MB.',
               ),
               ...attachments.map(
                 (attachment) => ListTile(
@@ -992,9 +999,9 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
       title: Text(widget.title),
       content: SizedBox(
         width: 420,
+        height: MediaQuery.sizeOf(context).height * 0.42,
         child: result.errors.isNotEmpty
             ? ListView(
-                shrinkWrap: true,
                 children: [
                   const Text(
                     'This file is invalid. No transactions were imported. '
@@ -1002,16 +1009,26 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
                   ),
                   const SizedBox(height: 8),
                   ...result.errors.map((error) => Text(error)),
+                  if (result.warnings.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    ...result.warnings.map((warning) => Text(warning)),
+                  ],
                 ],
               )
             : ListView(
-                shrinkWrap: true,
                 children: [
                   const Text(
                     'Choose the Cash or UPI account for each row. Transfer '
                     'rows need an incoming/outgoing direction; matching rows '
                     'can be linked after import.',
                   ),
+                  if (result.warnings.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Import notes:\n${result.warnings.join('\n')}',
+                      ),
+                    ),
                   if (validationError != null)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1047,6 +1064,36 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Column(
                               children: [
+                                DropdownButton<String>(
+                                  key: ValueKey('import-type-$index'),
+                                  isDense: true,
+                                  isExpanded: true,
+                                  value: row.type,
+                                  items: const ['Expense', 'Transfer', 'Refund']
+                                      .map(
+                                        (value) => DropdownMenuItem(
+                                          value: value,
+                                          child: Text(value),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() {
+                                        row.type = value;
+                                        if (value != 'Transfer') {
+                                          row.transferDirection = 'Unspecified';
+                                        } else if (row.transferDirection !=
+                                                'Outgoing' &&
+                                            row.transferDirection !=
+                                                'Incoming') {
+                                          row.transferDirection = 'Unspecified';
+                                        }
+                                        validationError = null;
+                                      });
+                                    }
+                                  },
+                                ),
                                 DropdownButton<String>(
                                   isDense: true,
                                   isExpanded: true,
@@ -2365,8 +2412,8 @@ class _ActivityPageState extends State<ActivityPage> {
       if (isPdf) {
         final buffer = BytesBuilder(copy: false);
         await for (final chunk in picked.readAsByteStream()) {
-          if (buffer.length + chunk.length > 10 * 1024 * 1024) {
-            throw const FormatException('PDF files must be 10 MB or smaller.');
+          if (buffer.length + chunk.length > 50 * 1024 * 1024) {
+            throw const FormatException('PDF files must be 50 MB or smaller.');
           }
           buffer.add(chunk);
         }
@@ -2394,8 +2441,8 @@ class _ActivityPageState extends State<ActivityPage> {
           : error is PlatformException && error.message != null
           ? error.message!
           : isPdf
-          ? 'Could not read the PDF. Use an unencrypted PDF with complete '
-                'transaction rows on three pages or fewer.'
+          ? 'Could not read the PDF. Use an unencrypted PDF under 50 MB with '
+                'complete transaction rows on 50 pages or fewer.'
           : 'Could not read the selected CSV file.';
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(errorMessage)));
@@ -2406,7 +2453,11 @@ class _ActivityPageState extends State<ActivityPage> {
     final result = await showDialog<List<CsvImportRow>>(
       context: context,
       builder: (_) => CsvReviewDialog(
-        result: CsvParseResult(rows: parsed.rows, errors: parsed.errors),
+        result: CsvParseResult(
+          rows: parsed.rows,
+          errors: parsed.errors,
+          warnings: parsed.warnings,
+        ),
         title: isPdf ? 'Review PDF import' : 'Review CSV import',
       ),
     );
@@ -2546,10 +2597,16 @@ class _ActivityPageState extends State<ActivityPage> {
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
-              'Choose a local file. PDF statements must use one transaction '
-              'per line, start each row with YYYY-MM-DD or DD/MM/YYYY, and '
-              'include a description and positive INR amount; type is optional. '
-              'PDF OCR supports up to three pages, not every bank layout. '
+              'Choose a local file. PDF statements create one reviewable row '
+              'per transaction and must use one transaction per line, start '
+              'each row with YYYY-MM-DD or DD/MM/YYYY, and include a '
+              'description and positive INR amount; type is optional. '
+              'PDFs are limited to 50 MB, 50 pages, and 25,000 transactions; '
+              'not every bank layout is supported. CSV files are limited to '
+              '10 MB and 25,000 transactions. '
+              'Receipts, invoices, and bills suggest one expense from the '
+              'detected total in Add expense; review it before saving. '
+              'Saved entries can be edited later. '
               'Choose Cash or UPI for each imported row; set transfer '
               'direction and link matching rows after import. Invalid PDF '
               'rows reject the whole file. Budgets are set separately.',

@@ -28,6 +28,8 @@ import javax.crypto.spec.GCMParameterSpec
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 
+private const val MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
+
 class AudioInputHandler(private val activity: FlutterActivity) :
     MethodChannel.MethodCallHandler {
     private var permissionResult: MethodChannel.Result? = null
@@ -350,8 +352,8 @@ class AudioInputHandler(private val activity: FlutterActivity) :
 
     private fun recognizeReceipt(call: MethodCall, result: MethodChannel.Result) {
         val bytes = call.argument<ByteArray>("bytes")
-        if (bytes == null || bytes.isEmpty() || bytes.size > MAX_RECEIPT_BYTES) {
-            result.error("invalid_receipt", "Choose a non-empty image or PDF under 10 MB.", null)
+        if (bytes == null || bytes.isEmpty() || bytes.size > MAX_DOCUMENT_BYTES) {
+            result.error("invalid_receipt", "Choose a non-empty image or PDF under 50 MB.", null)
             return
         }
         ReceiptTextRecognizer.recognize(activity, bytes, result)
@@ -359,7 +361,7 @@ class AudioInputHandler(private val activity: FlutterActivity) :
 
     private fun recognizeStatementPdf(call: MethodCall, result: MethodChannel.Result) {
         val bytes = call.argument<ByteArray>("bytes")
-        if (bytes == null || bytes.size < 5 || bytes.size > MAX_RECEIPT_BYTES ||
+        if (bytes == null || bytes.size < 5 || bytes.size > MAX_DOCUMENT_BYTES ||
             bytes[0] != '%'.code.toByte() ||
             bytes[1] != 'P'.code.toByte() ||
             bytes[2] != 'D'.code.toByte() ||
@@ -367,7 +369,7 @@ class AudioInputHandler(private val activity: FlutterActivity) :
         ) {
             result.error(
                 "invalid_statement_pdf",
-                "Choose a valid PDF statement under 10 MB.",
+                "Choose a valid PDF statement under 50 MB.",
                 null,
             )
             return
@@ -383,10 +385,10 @@ class AudioInputHandler(private val activity: FlutterActivity) :
     private fun storeAttachment(call: MethodCall, result: MethodChannel.Result) {
         val bytes = call.argument<ByteArray>("bytes")
         val kind = call.argument<String>("kind")
-        if (bytes == null || bytes.isEmpty() || bytes.size > MAX_RECEIPT_BYTES ||
+        if (bytes == null || bytes.isEmpty() || bytes.size > MAX_DOCUMENT_BYTES ||
             (kind != "audio" && kind != "receipt")
         ) {
-            result.error("invalid_attachment", "Attachment is invalid or exceeds 10 MB.", null)
+            result.error("invalid_attachment", "Attachment is invalid or exceeds 50 MB.", null)
             return
         }
         try {
@@ -415,7 +417,6 @@ class AudioInputHandler(private val activity: FlutterActivity) :
     companion object {
         private const val REQUEST_AUDIO_PERMISSION = 4172
         private const val MAX_RECORDING_MS = 60_000
-        private const val MAX_RECEIPT_BYTES = 10 * 1024 * 1024
     }
 }
 
@@ -424,8 +425,8 @@ private object LocalAttachmentStore {
     private const val KEY_ALIAS = "TrueNorthSpendAttachments"
 
     fun save(activity: FlutterActivity, bytes: ByteArray): String {
-        require(bytes.isNotEmpty() && bytes.size <= 10 * 1024 * 1024) {
-            "Attachment exceeds the 10 MB limit."
+        require(bytes.isNotEmpty() && bytes.size <= MAX_DOCUMENT_BYTES) {
+            "Attachment exceeds the 50 MB limit."
         }
         val id = UUID.randomUUID().toString()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -523,6 +524,7 @@ private object LocalAttachmentStore {
 
 private object ReceiptTextRecognizer {
     private const val MAX_PIXELS = 4_000_000L
+    private const val MAX_PDF_PAGES = 50
 
     fun recognize(
         activity: FlutterActivity,
@@ -590,16 +592,82 @@ private object ReceiptTextRecognizer {
         }.start()
     }
 
-    private fun recognizeBitmap(bitmap: android.graphics.Bitmap): String {
+    private fun recognizeBitmap(
+        bitmap: android.graphics.Bitmap,
+        preserveLayout: Boolean = false,
+    ): String {
         val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
             com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS,
         )
         return try {
-            com.google.android.gms.tasks.Tasks.await(
+            val recognized = com.google.android.gms.tasks.Tasks.await(
                 recognizer.process(
                     com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0),
                 ),
-            ).text
+            )
+            if (!preserveLayout) {
+                recognized.text
+            } else {
+                val lines = recognized.textBlocks.flatMap { it.lines }
+                    .sortedWith(
+                        compareBy(
+                            { it.boundingBox?.centerY() ?: 0 },
+                            { it.boundingBox?.left ?: 0 },
+                        ),
+                    )
+                val characterWidths = lines.flatMap { it.elements }
+                    .mapNotNull { element ->
+                        val bounds = element.boundingBox ?: return@mapNotNull null
+                        val length = element.text.trim().length
+                        if (length == 0 || bounds.width() <= 0) null
+                        else bounds.width().toDouble() / length
+                    }
+                    .filter { it in 2.0..50.0 }
+                    .sorted()
+                val characterWidth = characterWidths
+                    .getOrNull(characterWidths.size / 2) ?: 10.0
+                val typicalLineHeight = lines.mapNotNull { it.boundingBox?.height() }
+                    .sorted()
+                    .getOrNull(lines.size / 2) ?: 20
+                val rowTolerance = (typicalLineHeight * 0.45).toInt().coerceAtLeast(2)
+                val rows = mutableListOf<MutableList<com.google.mlkit.vision.text.Text.Line>>()
+                for (line in lines) {
+                    val centerY = line.boundingBox?.centerY() ?: continue
+                    val previous = rows.lastOrNull()
+                    val previousCenterY = previous
+                        ?.mapNotNull { it.boundingBox?.centerY() }
+                        ?.average()
+                        ?.toInt()
+                    if (previous != null && previousCenterY != null &&
+                        kotlin.math.abs(centerY - previousCenterY) <= rowTolerance
+                    ) {
+                        previous.add(line)
+                    } else {
+                        rows.add(mutableListOf(line))
+                    }
+                }
+                rows.joinToString("\n") { row ->
+                    val elements = row.flatMap { it.elements }
+                        .sortedBy { it.boundingBox?.left ?: 0 }
+                    val output = StringBuilder()
+                    var previousRight = 0
+                    for ((index, element) in elements.withIndex()) {
+                        val bounds = element.boundingBox ?: continue
+                        val left = bounds.left.coerceAtLeast(0)
+                        val spaces = if (index == 0) {
+                            (left / characterWidth).toInt().coerceIn(0, 120)
+                        } else {
+                            ((left - previousRight) / characterWidth)
+                                .toInt()
+                                .coerceIn(1, 80)
+                        }
+                        repeat(spaces) { output.append(' ') }
+                        output.append(element.text)
+                        previousRight = bounds.right
+                    }
+                    output.toString()
+                }
+            }
         } finally {
             recognizer.close()
         }
@@ -620,12 +688,12 @@ private object ReceiptTextRecognizer {
             descriptor.use { parcel ->
                 val renderer = android.graphics.pdf.PdfRenderer(parcel)
                 renderer.use { pdf ->
-                    if (requireCompletePdf && pdf.pageCount > 3) {
+                    if (pdf.pageCount > MAX_PDF_PAGES) {
                         throw IllegalArgumentException(
-                            "PDF statement imports are limited to three pages.",
+                            "PDF uploads are limited to $MAX_PDF_PAGES pages.",
                         )
                     }
-                    val pages = minOf(pdf.pageCount, 3)
+                    val pages = minOf(pdf.pageCount, MAX_PDF_PAGES)
                     val extracted = mutableListOf<String>()
                     for (index in 0 until pages) {
                         val page = pdf.openPage(index)
@@ -649,7 +717,12 @@ private object ReceiptTextRecognizer {
                                 null,
                                 android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY,
                             )
-                            extracted.add(recognizeBitmap(bitmap))
+                            extracted.add(
+                                recognizeBitmap(
+                                    bitmap,
+                                    preserveLayout = requireCompletePdf,
+                                ),
+                            )
                         } finally {
                             bitmap.recycle()
                             page.close()
