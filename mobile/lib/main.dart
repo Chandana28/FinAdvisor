@@ -2143,31 +2143,6 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     if (confirmed != true) return;
-
-    var authenticated = false;
-    try {
-      authenticated =
-          await (widget.authenticate?.call() ??
-              auth.authenticate(
-                localizedReason:
-                    'Confirm deletion of all local TrueNorthSpend data',
-              ));
-    } catch (_) {
-      authenticated = false;
-    }
-    if (!authenticated) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Data was not deleted because device authentication was not completed.',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
     if (!mounted) return;
     final onLockChanged = widget.onLockChanged;
     final deleted = await _profileChange(() async {

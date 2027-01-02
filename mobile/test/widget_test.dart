@@ -2274,11 +2274,12 @@ void main() {
     },
   );
 
-  testWidgets('confirmed authenticated deletion clears local data', (
+  testWidgets('confirmed deletion clears local data without extra auth', (
     tester,
   ) async {
     const storage = _TestSecureStorage();
     var attachmentsDeleted = false;
+    var authenticationCalled = false;
     final controller = MvpController(
       transactions: LocalTransactionRepository(storage: storage),
       deleteAttachments: () async {
@@ -2298,7 +2299,10 @@ void main() {
       FinAdvisorApp(
         controller: controller,
         profileRepository: profile,
-        authenticate: () async => true,
+        authenticate: () async {
+          authenticationCalled = true;
+          return false;
+        },
       ),
     );
     await tester.pumpAndSettle();
@@ -2319,6 +2323,11 @@ void main() {
     await tester.tap(find.text('Delete all local data'));
     await tester.pumpAndSettle();
     expect(find.textContaining('cannot be undone'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(controller.items, hasLength(1));
+    await tester.tap(find.text('Delete all local data'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Delete permanently'));
     await tester.pumpAndSettle();
     expect(await profile.read(), isNull);
@@ -2326,6 +2335,7 @@ void main() {
     expect(controller.items, isEmpty);
     expect(controller.savingsGoalPaise, isNull);
     expect(attachmentsDeleted, isTrue);
+    expect(authenticationCalled, isFalse);
     expect(
       _TestSecureStorage._values[LocalTransactionRepository.transactionsKey],
       isNull,
