@@ -1028,20 +1028,35 @@ class CsvReviewDialog extends StatefulWidget {
     required this.result,
     this.title = 'Review CSV import',
     this.categories = defaultTransactionCategories,
+    this.onAmountChanged,
   });
 
   final CsvParseResult result;
   final String title;
   final List<String> categories;
+  final ValueChanged<CsvImportRow>? onAmountChanged;
 
   @override
   State<CsvReviewDialog> createState() => _CsvReviewDialogState();
 }
 
 class _CsvReviewDialogState extends State<CsvReviewDialog> {
+  final _formKey = GlobalKey<FormState>();
   String? validationError;
 
   void _confirmImport(List<CsvImportRow> rows) {
+    final hasInvalidAmount = rows.any(
+      (row) =>
+          row.included &&
+          DemoTransaction.parseAmountPaise(row.amountInput) == null,
+    );
+    if (hasInvalidAmount) {
+      setState(() {
+        validationError = 'Correct the highlighted amount before importing.';
+      });
+      return;
+    }
+    if (!_formKey.currentState!.validate()) return;
     final included = rows.where((row) => row.included).toList();
     final hasUnassignedAccount = included.any(
       (row) => row.accountType != 'Cash' && row.accountType != 'UPI',
@@ -1070,175 +1085,124 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
     categoryOptions.addAll(result.rows.map((row) => row.category));
     return AlertDialog(
       title: Text(widget.title),
-      content: SizedBox(
-        width: 420,
-        height: MediaQuery.sizeOf(context).height * 0.42,
-        child: result.errors.isNotEmpty
-            ? ListView(
-                children: [
-                  const Text(
-                    'This file is invalid. No transactions were imported. '
-                    'Correct or replace the file.',
-                  ),
-                  const SizedBox(height: 8),
-                  ...result.errors.map((error) => Text(error)),
-                  if (result.warnings.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    ...result.warnings.map((warning) => Text(warning)),
-                  ],
-                ],
-              )
-            : ListView(
-                children: [
-                  const Text(
-                    'Rows default to UPI, Expense, and Unclassified. Change '
-                    'these values as needed. Transfer rows need an '
-                    'incoming/outgoing direction; matching rows can be linked '
-                    'after import.',
-                  ),
-                  if (result.warnings.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Import notes:\n${result.warnings.join('\n')}',
-                      ),
+      content: Form(
+        key: _formKey,
+        child: SizedBox(
+          width: 420,
+          height: MediaQuery.sizeOf(context).height * 0.42,
+          child: result.errors.isNotEmpty
+              ? ListView(
+                  children: [
+                    const Text(
+                      'This file is invalid. No transactions were imported. '
+                      'Correct or replace the file.',
                     ),
-                  if (validationError != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        validationError!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                    const SizedBox(height: 8),
+                    ...result.errors.map((error) => Text(error)),
+                    if (result.warnings.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ...result.warnings.map((warning) => Text(warning)),
+                    ],
+                  ],
+                )
+              : ListView(
+                  children: [
+                    const Text(
+                      'Check each amount and correct any PDF/CSV reading '
+                      'errors before adding. Rows default to UPI, Expense, and '
+                      'Unclassified. Transfers need an incoming/outgoing '
+                      'direction; matching rows can be linked after import.',
+                    ),
+                    if (result.warnings.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          'Import notes:\n${result.warnings.join('\n')}',
                         ),
                       ),
-                    ),
-                  ...result.rows.indexed.map((entry) {
-                    final index = entry.$1;
-                    final row = entry.$2;
-                    return Card(
-                      child: Column(
-                        children: [
-                          CheckboxListTile(
-                            value: row.included,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            onChanged: (value) {
-                              setState(() {
-                                row.included = value ?? false;
-                                validationError = null;
-                              });
-                            },
-                            title: Text(row.description),
-                            subtitle: Text(
-                              '${formatPaise(row.amountPaise)} · ${row.date} · '
-                              '${row.type} · '
-                              '${row.duplicate ? 'Possible duplicate' : 'Review row'}',
-                            ),
+                    if (validationError != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          validationError!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
                           ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Column(
-                              children: [
-                                DropdownButton<String>(
-                                  key: ValueKey('import-type-$index'),
-                                  isDense: true,
-                                  isExpanded: true,
-                                  value: row.type,
-                                  items: const ['Expense', 'Transfer', 'Refund']
-                                      .map(
-                                        (value) => DropdownMenuItem(
-                                          value: value,
-                                          child: Text(value),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() {
-                                        row.type = value;
-                                        if (value != 'Transfer') {
-                                          row.transferDirection = 'Unspecified';
-                                        } else if (row.transferDirection !=
-                                                'Outgoing' &&
-                                            row.transferDirection !=
-                                                'Incoming') {
-                                          row.transferDirection = 'Unspecified';
-                                        }
-                                        validationError = null;
-                                      });
-                                    }
-                                  },
+                        ),
+                      ),
+                    ...result.rows.indexed.map((entry) {
+                      final index = entry.$1;
+                      final row = entry.$2;
+                      return Card(
+                        child: Column(
+                          children: [
+                            CheckboxListTile(
+                              value: row.included,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              onChanged: (value) {
+                                setState(() {
+                                  row.included = value ?? false;
+                                  validationError = null;
+                                });
+                              },
+                              title: Text(row.description),
+                              subtitle: Text(
+                                '${formatPaise(row.amountPaise)} · ${row.date} · '
+                                '${row.type} · '
+                                '${row.duplicate ? 'Possible duplicate' : 'Review row'}',
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: TextFormField(
+                                key: ValueKey('import-amount-$index'),
+                                initialValue: row.amountInput,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Amount (INR)',
+                                  helperText: 'Correct this value if the statement was read incorrectly.',
                                 ),
-                                DropdownButton<String>(
-                                  isDense: true,
-                                  isExpanded: true,
-                                  value: row.category,
-                                  items: categoryOptions
-                                      .map(
-                                        (value) => DropdownMenuItem(
-                                          value: value,
-                                          child: Text(value),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() => row.category = value);
+                                validator: (value) {
+                                  if (!row.included) return null;
+                                  return DemoTransaction.parseAmountPaise(
+                                            value,
+                                          ) ==
+                                          null
+                                      ? 'Enter a positive amount up to ₹1,000,000 with at most two decimals.'
+                                      : null;
+                                },
+                                onChanged: (value) {
+                                  row.amountInput = value;
+                                  final amount =
+                                      DemoTransaction.parseAmountPaise(value);
+                                  setState(() {
+                                    validationError = null;
+                                    if (amount != null) {
+                                      row.amountPaise = amount;
+                                      widget.onAmountChanged?.call(row);
                                     }
-                                  },
-                                ),
-                                DropdownButton<String>(
-                                  isDense: true,
-                                  isExpanded: true,
-                                  value: row.priority,
-                                  items: const ['Need', 'Want', 'Unclassified']
-                                      .map(
-                                        (value) => DropdownMenuItem(
-                                          value: value,
-                                          child: Text(value),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() => row.priority = value);
-                                    }
-                                  },
-                                ),
-                                DropdownButton<String>(
-                                  key: ValueKey('import-account-$index'),
-                                  isDense: true,
-                                  isExpanded: true,
-                                  value: row.accountType,
-                                  items: const ['Unassigned', 'Cash', 'UPI']
-                                      .map(
-                                        (value) => DropdownMenuItem(
-                                          value: value,
-                                          child: Text(value),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() {
-                                        row.accountType = value;
-                                        validationError = null;
-                                      });
-                                    }
-                                  },
-                                ),
-                                if (row.type == 'Transfer')
+                                  });
+                                },
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Column(
+                                children: [
                                   DropdownButton<String>(
-                                    key: ValueKey('import-direction-$index'),
+                                    key: ValueKey('import-type-$index'),
                                     isDense: true,
                                     isExpanded: true,
-                                    value: row.transferDirection,
+                                    value: row.type,
                                     items:
-                                        const [
-                                              'Unspecified',
-                                              'Outgoing',
-                                              'Incoming',
-                                            ]
+                                        const ['Expense', 'Transfer', 'Refund']
                                             .map(
                                               (value) => DropdownMenuItem(
                                                 value: value,
@@ -1249,21 +1213,119 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
                                     onChanged: (value) {
                                       if (value != null) {
                                         setState(() {
-                                          row.transferDirection = value;
+                                          row.type = value;
+                                          if (value != 'Transfer') {
+                                            row.transferDirection =
+                                                'Unspecified';
+                                          } else if (row.transferDirection !=
+                                                  'Outgoing' &&
+                                              row.transferDirection !=
+                                                  'Incoming') {
+                                            row.transferDirection =
+                                                'Unspecified';
+                                          }
                                           validationError = null;
                                         });
                                       }
                                     },
                                   ),
-                              ],
+                                  DropdownButton<String>(
+                                    isDense: true,
+                                    isExpanded: true,
+                                    value: row.category,
+                                    items: categoryOptions
+                                        .map(
+                                          (value) => DropdownMenuItem(
+                                            value: value,
+                                            child: Text(value),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (value) {
+                                      if (value != null) {
+                                        setState(() => row.category = value);
+                                      }
+                                    },
+                                  ),
+                                  DropdownButton<String>(
+                                    isDense: true,
+                                    isExpanded: true,
+                                    value: row.priority,
+                                    items:
+                                        const ['Need', 'Want', 'Unclassified']
+                                            .map(
+                                              (value) => DropdownMenuItem(
+                                                value: value,
+                                                child: Text(value),
+                                              ),
+                                            )
+                                            .toList(),
+                                    onChanged: (value) {
+                                      if (value != null) {
+                                        setState(() => row.priority = value);
+                                      }
+                                    },
+                                  ),
+                                  DropdownButton<String>(
+                                    key: ValueKey('import-account-$index'),
+                                    isDense: true,
+                                    isExpanded: true,
+                                    value: row.accountType,
+                                    items: const ['Unassigned', 'Cash', 'UPI']
+                                        .map(
+                                          (value) => DropdownMenuItem(
+                                            value: value,
+                                            child: Text(value),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (value) {
+                                      if (value != null) {
+                                        setState(() {
+                                          row.accountType = value;
+                                          validationError = null;
+                                        });
+                                      }
+                                    },
+                                  ),
+                                  if (row.type == 'Transfer')
+                                    DropdownButton<String>(
+                                      key: ValueKey('import-direction-$index'),
+                                      isDense: true,
+                                      isExpanded: true,
+                                      value: row.transferDirection,
+                                      items:
+                                          const [
+                                                'Unspecified',
+                                                'Outgoing',
+                                                'Incoming',
+                                              ]
+                                              .map(
+                                                (value) => DropdownMenuItem(
+                                                  value: value,
+                                                  child: Text(value),
+                                                ),
+                                              )
+                                              .toList(),
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          setState(() {
+                                            row.transferDirection = value;
+                                            validationError = null;
+                                          });
+                                        }
+                                      },
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-                ],
-              ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+        ),
       ),
       actions: [
         TextButton(
@@ -3327,6 +3389,7 @@ class _ActivityPageState extends State<ActivityPage> {
         ),
         title: isPdf ? 'Review PDF import' : 'Review CSV import',
         categories: controller.categories,
+        onAmountChanged: (row) => row.duplicate = controller.isDuplicate(row),
       ),
     );
     if (!mounted || result == null || result.isEmpty) return;
@@ -3435,7 +3498,9 @@ class _ActivityPageState extends State<ActivityPage> {
                       padding: EdgeInsets.only(bottom: 12),
                       child: Text(
                         'Search, filter, add, edit, delete, and review imports. '
-                        'Choose a local file. PDF statements create one reviewable '
+                        'Choose a local file. Correct any recognized amounts '
+                        'in the review screen before saving. PDF statements '
+                        'create one reviewable '
                         'row per transaction and must use one transaction per line, '
                         'start each row with YYYY-MM-DD or DD/MM/YYYY, and include '
                         'a description and positive INR amount; type is optional. '

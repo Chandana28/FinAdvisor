@@ -1478,6 +1478,68 @@ void main() {
     expect(confirmed!.last.transferDirection, 'Incoming');
   });
 
+  testWidgets('PDF review corrects an OCR amount before import', (
+    tester,
+  ) async {
+    final parsed = PdfStatementParser.parse(
+      'Transaction statement\n'
+      'UPI reference number\n'
+      '02 Jan, 2027\n'
+      'Paid to Khadija ₹75,000.00\n'
+      'UPI reference number: 123456789012\n'
+      '03 Jan, 2027 Top-up to UPI Lite ₹75,000.00\n'
+      'UPI reference number: 123456789013\n',
+    );
+    expect(parsed.errors, isEmpty);
+    expect(parsed.rows, hasLength(2));
+    expect(parsed.rows.map((row) => row.amountPaise), everyElement(7500000));
+
+    List<CsvImportRow>? imported;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                imported = await showDialog<List<CsvImportRow>>(
+                  context: context,
+                  builder: (_) => CsvReviewDialog(
+                    result: parsed,
+                    title: 'Review PDF import',
+                  ),
+                );
+              },
+              child: const Text('Open PDF review'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open PDF review'));
+    await tester.pumpAndSettle();
+    final reviewScrollable = find
+        .descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    for (var index = 0; index < 2; index++) {
+      final amountField = find.byKey(ValueKey('import-amount-$index'));
+      await tester.scrollUntilVisible(
+        amountField,
+        120,
+        scrollable: reviewScrollable,
+      );
+      await tester.enterText(amountField, '7500.00');
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('Add selected'));
+    await tester.pumpAndSettle();
+    expect(imported, hasLength(2));
+    expect(imported!.map((row) => row.amountPaise), everyElement(750000));
+  });
+
   test('budget spending is calculated by exact category paise', () async {
     final controller = MvpController(
       transactions: LocalTransactionRepository(

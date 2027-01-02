@@ -225,18 +225,20 @@ class CsvImportRow {
   CsvImportRow({
     required this.date,
     required this.description,
-    required this.amountPaise,
+    required int amountPaise,
     this.category = 'Other',
     this.priority = 'Unclassified',
     this.type = 'Expense',
     this.accountType = 'UPI',
     this.transferDirection = 'Unspecified',
     this.included = true,
-  });
+  }) : amountPaise = amountPaise,
+       amountInput = _formatAmount(amountPaise);
 
   final String date;
   final String description;
-  final int amountPaise;
+  int amountPaise;
+  String amountInput;
   String category;
   String priority;
   String type;
@@ -250,6 +252,9 @@ class CsvImportRow {
       (type != 'Transfer' ||
           transferDirection == 'Outgoing' ||
           transferDirection == 'Incoming');
+
+  static String _formatAmount(int amountPaise) =>
+      '${amountPaise ~/ 100}.${(amountPaise % 100).toString().padLeft(2, '0')}';
 }
 
 class CsvParseResult {
