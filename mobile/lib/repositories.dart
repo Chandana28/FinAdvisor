@@ -12,6 +12,7 @@ class LocalProfileRepository {
   static const profileKey = 'finadvisor_demo_profile';
   static const lockKey = 'finadvisor_app_lock_enabled';
   static const deletionKey = 'finadvisor_deletion_pending';
+  static const firstTimeGuideKey = 'finadvisor_first_time_guide_complete';
   final FlutterSecureStorage storage;
 
   Future<DemoProfile?> read() async {
@@ -23,6 +24,16 @@ class LocalProfileRepository {
   Future<void> write(DemoProfile profile) async {
     await storage.write(key: profileKey, value: jsonEncode(profile.toJson()));
   }
+
+  Future<bool> hasCompletedFirstTimeGuide() async {
+    final value = await storage.read(key: firstTimeGuideKey);
+    if (value == null || value == 'false') return false;
+    if (value == 'true') return true;
+    throw const FormatException('Invalid first-time guide setting');
+  }
+
+  Future<void> markFirstTimeGuideComplete() =>
+      storage.write(key: firstTimeGuideKey, value: 'true');
 
   Future<bool> isLockEnabled() async {
     final value = await storage.read(key: lockKey);
@@ -37,6 +48,7 @@ class LocalProfileRepository {
 
   Future<void> delete() async {
     await storage.delete(key: profileKey);
+    await storage.delete(key: firstTimeGuideKey);
   }
 
   Future<bool> deletionPending() async {
@@ -59,6 +71,8 @@ class LocalTransactionRepository {
   static const transactionsKey = 'finadvisor_demo_transactions';
   static const budgetsKey = 'finadvisor_demo_budgets';
   static const savingsGoalKey = 'finadvisor_demo_monthly_savings_goal';
+  static const categoriesKey = 'finadvisor_demo_categories';
+  static const budgetNotificationsKey = 'finadvisor_budget_notifications';
   static const migrationKey = 'finadvisor_data_schema';
   final FlutterSecureStorage storage;
 
@@ -113,6 +127,67 @@ class LocalTransactionRepository {
     await storage.write(key: budgetsKey, value: jsonEncode(budgets));
   }
 
+  Future<({List<String> active, List<String> archived})>
+  readCategories() async {
+    final stored = await storage.read(key: categoriesKey);
+    if (stored == null) {
+      return (
+        active: List<String>.of(defaultTransactionCategories),
+        archived: <String>[],
+      );
+    }
+    final decoded = jsonDecode(stored);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Invalid category data');
+    }
+    final active = _readCategoryNames(decoded['active']);
+    final archived = _readCategoryNames(decoded['archived']);
+    final all = [...active, ...archived];
+    if (!active.contains('Other') ||
+        all.length > 50 ||
+        all.map((name) => name.toLowerCase()).toSet().length != all.length) {
+      throw const FormatException('Invalid category data');
+    }
+    return (active: active, archived: archived);
+  }
+
+  List<String> _readCategoryNames(Object? value) {
+    if (value is! List || value.any((name) => name is! String)) {
+      throw const FormatException('Invalid category data');
+    }
+    final names = value.cast<String>();
+    if (names.any(
+      (name) =>
+          name.trim() != name ||
+          name.isEmpty ||
+          name.length > 30 ||
+          RegExp(r'[\x00-\x1f]').hasMatch(name),
+    )) {
+      throw const FormatException('Invalid category data');
+    }
+    return List<String>.of(names);
+  }
+
+  Future<void> writeCategories({
+    required List<String> active,
+    required List<String> archived,
+  }) async {
+    await storage.write(
+      key: categoriesKey,
+      value: jsonEncode({'active': active, 'archived': archived}),
+    );
+  }
+
+  Future<bool> readBudgetNotificationsEnabled() async {
+    final value = await storage.read(key: budgetNotificationsKey);
+    if (value == null || value == 'false') return false;
+    if (value == 'true') return true;
+    throw const FormatException('Invalid budget notification setting');
+  }
+
+  Future<void> writeBudgetNotificationsEnabled(bool enabled) =>
+      storage.write(key: budgetNotificationsKey, value: enabled.toString());
+
   Future<int?> readSavingsGoal() async {
     final stored = await storage.read(key: savingsGoalKey);
     if (stored == null) return null;
@@ -142,7 +217,12 @@ class LocalTransactionRepository {
     await storage.delete(key: transactionsKey);
     await storage.delete(key: budgetsKey);
     await storage.delete(key: savingsGoalKey);
+    await storage.delete(key: categoriesKey);
+    await storage.delete(key: budgetNotificationsKey);
     await storage.delete(key: migrationKey);
+    if (await storage.read(key: transactionsKey) != null) {
+      throw StateError('Transactions remain after local data deletion');
+    }
   }
 }
 
@@ -157,6 +237,9 @@ class MvpController extends ChangeNotifier {
   List<DemoTransaction> items = [];
   Map<String, int> budgets = {};
   int? savingsGoalPaise;
+  List<String> categories = List<String>.of(defaultTransactionCategories);
+  List<String> archivedCategories = [];
+  bool budgetNotificationsEnabled = false;
   bool loaded = false;
   bool writeFailed = false;
   bool deleting = false;
@@ -173,9 +256,15 @@ class MvpController extends ChangeNotifier {
     final loadedItems = await transactions.readAll();
     final loadedBudgets = await transactions.readBudgets();
     final loadedSavingsGoal = await transactions.readSavingsGoal();
+    final loadedCategories = await transactions.readCategories();
+    final notificationsEnabled = await transactions
+        .readBudgetNotificationsEnabled();
     items = loadedItems;
     budgets = loadedBudgets;
     savingsGoalPaise = loadedSavingsGoal;
+    categories = loadedCategories.active;
+    archivedCategories = loadedCategories.archived;
+    budgetNotificationsEnabled = notificationsEnabled;
     loaded = true;
     writeFailed = false;
     notifyListeners();
@@ -427,6 +516,64 @@ class MvpController extends ChangeNotifier {
     budgets = updated;
   });
 
+  Future<void> addCategory(String rawName) {
+    final name = rawName.trim();
+    if (name.isEmpty ||
+        name.length > 30 ||
+        RegExp(r'[\x00-\x1f]').hasMatch(name) ||
+        [...categories, ...archivedCategories]
+            .where((existing) => existing.toLowerCase() == name.toLowerCase())
+            .isNotEmpty ||
+        categories.length + archivedCategories.length >= 50) {
+      throw ArgumentError.value(
+        rawName,
+        'name',
+        'Invalid or duplicate category',
+      );
+    }
+    return _mutate(() async {
+      final updated = [...categories, name];
+      await transactions.writeCategories(
+        active: updated,
+        archived: archivedCategories,
+      );
+      categories = updated;
+    });
+  }
+
+  Future<void> archiveCategory(String name) {
+    if (name == 'Other' || !categories.contains(name)) {
+      throw ArgumentError.value(name, 'name', 'Category cannot be archived');
+    }
+    return _mutate(() async {
+      final active = categories.where((category) => category != name).toList();
+      final archived = [...archivedCategories, name];
+      await transactions.writeCategories(active: active, archived: archived);
+      categories = active;
+      archivedCategories = archived;
+    });
+  }
+
+  Future<void> restoreCategory(String name) {
+    if (!archivedCategories.contains(name) || categories.length >= 50) {
+      throw ArgumentError.value(name, 'name', 'Category cannot be restored');
+    }
+    return _mutate(() async {
+      final active = [...categories, name];
+      final archived = archivedCategories
+          .where((category) => category != name)
+          .toList();
+      await transactions.writeCategories(active: active, archived: archived);
+      categories = active;
+      archivedCategories = archived;
+    });
+  }
+
+  Future<void> setBudgetNotificationsEnabled(bool enabled) => _mutate(() async {
+    await transactions.writeBudgetNotificationsEnabled(enabled);
+    budgetNotificationsEnabled = enabled;
+  });
+
   Future<void> setSavingsGoal(int? amountPaise) => _mutate(() async {
     await transactions.writeSavingsGoal(amountPaise);
     savingsGoalPaise = amountPaise;
@@ -441,6 +588,9 @@ class MvpController extends ChangeNotifier {
     items = [];
     budgets = {};
     savingsGoalPaise = null;
+    categories = List<String>.of(defaultTransactionCategories);
+    archivedCategories = [];
+    budgetNotificationsEnabled = false;
   }
 
   Future<void> deleteAllData(LocalProfileRepository profile) {
@@ -526,6 +676,37 @@ class MvpController extends ChangeNotifier {
           .where((item) => item.type == 'Expense' && item.priority == priority)
           .fold(0, (sum, item) => sum + item.amountPaise);
 
+  int get totalBudgetPaise =>
+      budgets.values.fold(0, (total, amount) => total + amount);
+
+  int budgetedExpenseTotal({DateTime? month}) => budgets.keys.fold(
+    0,
+    (total, category) => total + expenseForCategory(category, month: month),
+  );
+
+  List<String> overBudgetCategories({DateTime? month}) => budgets.keys
+      .where(
+        (category) =>
+            expenseForCategory(category, month: month) > budgets[category]!,
+      )
+      .toList();
+
+  List<String> categoriesForMonth(DateTime month) {
+    final result = <String>{...categories, ...budgets.keys};
+    for (final item in itemsForMonth(month)) {
+      if (item.type == 'Expense') result.add(item.category);
+    }
+    return result.toList();
+  }
+
+  List<String> get transactionCategories {
+    final result = <String>{...categories};
+    for (final item in items) {
+      result.add(item.category);
+    }
+    return result.toList();
+  }
+
   bool isDuplicate(CsvImportRow row) {
     final description = row.description.trim().toLowerCase();
     return items.any(
@@ -556,8 +737,11 @@ class MvpController extends ChangeNotifier {
       );
       final repeatedInFile = !seen.add(key);
       row.duplicate = repeatedInFile || isDuplicate(row);
-      row.category = row.type == 'Expense'
+      final suggestedCategory = row.type == 'Expense'
           ? classifyCategory(row.description)
+          : 'Other';
+      row.category = categories.contains(suggestedCategory)
+          ? suggestedCategory
           : 'Other';
       row.priority = row.type == 'Expense'
           ? classifyPriority(row.description)

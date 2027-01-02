@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -16,8 +18,22 @@ const _navy = Color(0xff142d4e);
 const _blue = Color(0xff2563eb);
 const _white = Color(0xffffffff);
 const _black = Color(0xff000000);
+const _green = Color(0xff16a34a);
+const _yellow = Color(0xfffacc15);
+const _red = Color(0xffef4444);
 
-void main() => runApp(const FinAdvisorApp(checkAppLock: true));
+class BudgetNotificationService {
+  static const _channel = MethodChannel('truenorthspend/budget_notifications');
+
+  static Future<bool> requestPermission() async =>
+      await _channel.invokeMethod<bool>('requestPermission') ?? false;
+
+  static Future<bool> showOverBudgetAlert() async =>
+      await _channel.invokeMethod<bool>('showOverBudgetAlert') ?? false;
+}
+
+void main() =>
+    runApp(const FinAdvisorApp(checkAppLock: true, enableFirstTimeGuide: true));
 
 class FinAdvisorScope extends InheritedNotifier<MvpController> {
   const FinAdvisorScope({
@@ -57,12 +73,14 @@ class FinAdvisorApp extends StatefulWidget {
   const FinAdvisorApp({
     super.key,
     this.checkAppLock = false,
+    this.enableFirstTimeGuide = false,
     this.controller,
     this.profileRepository,
     this.authenticate,
   });
 
   final bool checkAppLock;
+  final bool enableFirstTimeGuide;
   final MvpController? controller;
   final LocalProfileRepository? profileRepository;
   final Future<bool> Function()? authenticate;
@@ -84,6 +102,10 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
   bool _authenticating = false;
   bool _backgroundedDuringAuth = false;
   bool _profileWriteFailed = false;
+  String _displayName = '';
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  Set<String> _knownOverBudgetCategories = {};
+  bool _budgetStatusInitialized = false;
 
   @override
   void initState() {
@@ -107,12 +129,53 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
 
   void _onControllerChanged() {
     if (!mounted) return;
+    final currentOverBudget = controller.overBudgetCategories().toSet();
+    final newlyOverBudget = _budgetStatusInitialized
+        ? currentOverBudget.difference(_knownOverBudgetCategories)
+        : <String>{};
+    _knownOverBudgetCategories = currentOverBudget;
     setState(() {
       if (controller.writeFailed) {
         _storageError = true;
         _checking = false;
       }
     });
+    if (newlyOverBudget.isNotEmpty &&
+        controller.budgetNotificationsEnabled &&
+        !controller.writeFailed) {
+      unawaited(_showBudgetNotification());
+    }
+  }
+
+  Future<void> _showBudgetNotification() async {
+    try {
+      final shown = await BudgetNotificationService.showOverBudgetAlert();
+      if (!shown) {
+        _messengerKey.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Allow notifications in device settings to receive budget alerts. In-app warnings remain available.',
+            ),
+          ),
+        );
+      }
+    } on PlatformException {
+      _messengerKey.currentState?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not show the local alert. In-app budget warnings remain available.',
+          ),
+        ),
+      );
+    } on MissingPluginException {
+      _messengerKey.currentState?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Local alerts are unavailable on this device. In-app budget warnings remain available.',
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -153,12 +216,18 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
     });
   }
 
+  void _onDisplayNameChanged(String name) {
+    if (!mounted) return;
+    setState(() => _displayName = name);
+  }
+
   Future<void> _start() async {
     setState(() {
       _checking = true;
       _storageError = false;
       _profileWriteFailed = false;
     });
+    _budgetStatusInitialized = false;
     try {
       final pending = await profileRepository.deletionPending();
       if (pending) {
@@ -170,13 +239,16 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
         return;
       }
       await controller.load();
-      await profileRepository.read();
+      _knownOverBudgetCategories = controller.overBudgetCategories().toSet();
+      _budgetStatusInitialized = true;
+      final profile = await profileRepository.read();
       final enabled = await profileRepository.isLockEnabled();
       if (!mounted) return;
       setState(() {
         _deletionPending = false;
         _lockEnabled = enabled;
         _locked = widget.checkAppLock && enabled;
+        _displayName = profile?.name ?? '';
         _checking = false;
       });
     } catch (_) {
@@ -304,6 +376,7 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
     return FinAdvisorScope(
       controller: controller,
       child: MaterialApp(
+        scaffoldMessengerKey: _messengerKey,
         title: 'TrueNorthSpend',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
@@ -342,6 +415,9 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
           profileRepository: profileRepository,
           onLockChanged: _onLockChanged,
           onProfileWriteFailed: _onProfileWriteFailed,
+          onDisplayNameChanged: _onDisplayNameChanged,
+          displayName: _displayName,
+          enableFirstTimeGuide: widget.enableFirstTimeGuide,
           authenticate: widget.authenticate,
         ),
         builder: (context, child) => Stack(
@@ -360,9 +436,14 @@ class _FinAdvisorAppState extends State<FinAdvisorApp>
 }
 
 class TransactionDialog extends StatefulWidget {
-  const TransactionDialog({super.key, this.initial});
+  const TransactionDialog({
+    super.key,
+    this.initial,
+    this.categories = defaultTransactionCategories,
+  });
 
   final DemoTransaction? initial;
+  final List<String> categories;
 
   @override
   State<TransactionDialog> createState() => _TransactionDialogState();
@@ -689,6 +770,7 @@ class _TransactionDialogState extends State<TransactionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final categoryOptions = {...widget.categories, category}.toList();
     return AlertDialog(
       title: Text(
         widget.initial == null
@@ -870,25 +952,12 @@ class _TransactionDialogState extends State<TransactionDialog> {
               DropdownButtonFormField<String>(
                 initialValue: category,
                 decoration: const InputDecoration(labelText: 'Category'),
-                items:
-                    const [
-                          'Groceries',
-                          'Housing',
-                          'Utilities',
-                          'Transport',
-                          'Dining',
-                          'Health',
-                          'Education',
-                          'Entertainment',
-                          'Other',
-                        ]
-                        .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Text(value),
-                          ),
-                        )
-                        .toList(),
+                items: categoryOptions
+                    .map(
+                      (value) =>
+                          DropdownMenuItem(value: value, child: Text(value)),
+                    )
+                    .toList(),
                 onChanged: (value) {
                   if (value != null) setState(() => category = value);
                 },
@@ -958,10 +1027,12 @@ class CsvReviewDialog extends StatefulWidget {
     super.key,
     required this.result,
     this.title = 'Review CSV import',
+    this.categories = defaultTransactionCategories,
   });
 
   final CsvParseResult result;
   final String title;
+  final List<String> categories;
 
   @override
   State<CsvReviewDialog> createState() => _CsvReviewDialogState();
@@ -995,6 +1066,8 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
   @override
   Widget build(BuildContext context) {
     final result = widget.result;
+    final categoryOptions = <String>{...widget.categories};
+    categoryOptions.addAll(result.rows.map((row) => row.category));
     return AlertDialog(
       title: Text(widget.title),
       content: SizedBox(
@@ -1100,25 +1173,14 @@ class _CsvReviewDialogState extends State<CsvReviewDialog> {
                                   isDense: true,
                                   isExpanded: true,
                                   value: row.category,
-                                  items:
-                                      const [
-                                            'Groceries',
-                                            'Housing',
-                                            'Utilities',
-                                            'Transport',
-                                            'Dining',
-                                            'Health',
-                                            'Education',
-                                            'Entertainment',
-                                            'Other',
-                                          ]
-                                          .map(
-                                            (value) => DropdownMenuItem(
-                                              value: value,
-                                              child: Text(value),
-                                            ),
-                                          )
-                                          .toList(),
+                                  items: categoryOptions
+                                      .map(
+                                        (value) => DropdownMenuItem(
+                                          value: value,
+                                          child: Text(value),
+                                        ),
+                                      )
+                                      .toList(),
                                   onChanged: (value) {
                                     if (value != null) {
                                       setState(() => row.category = value);
@@ -1385,6 +1447,61 @@ class PlanPage extends StatefulWidget {
 }
 
 class _PlanPageState extends State<PlanPage> {
+  Future<void> setBudgetNotifications(
+    MvpController controller,
+    bool enabled,
+  ) async {
+    if (enabled) {
+      try {
+        final granted = await BudgetNotificationService.requestPermission();
+        if (!granted) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Notification permission was not granted. In-app warnings remain available.',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+      } on PlatformException {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not request notification permission.'),
+            ),
+          );
+        }
+        return;
+      } on MissingPluginException {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Local notifications are unavailable on this device.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
+    await _runDataChange(
+      context,
+      () => controller.setBudgetNotificationsEnabled(enabled),
+    );
+  }
+
+  Future<void> manageCategories(MvpController controller) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => CategoryManagerDialog(controller: controller),
+    );
+  }
+
   Future<void> setBudget(MvpController controller, String category) async {
     final controllerText = TextEditingController(
       text: controller.budgets[category] == null
@@ -1483,17 +1600,7 @@ class _PlanPageState extends State<PlanPage> {
   @override
   Widget build(BuildContext context) {
     final controller = FinAdvisorScope.of(context);
-    const categories = [
-      'Groceries',
-      'Housing',
-      'Utilities',
-      'Transport',
-      'Dining',
-      'Health',
-      'Education',
-      'Entertainment',
-      'Other',
-    ];
+    final categories = controller.categories;
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -1523,9 +1630,38 @@ class _PlanPageState extends State<PlanPage> {
             ),
           ),
         ),
+        Card(
+          child: SwitchListTile(
+            key: const ValueKey('budget-notification-setting'),
+            title: const Text('Local budget notifications'),
+            subtitle: const Text(
+              'Optional and off by default. Alerts use generic wording and stay on this device.',
+            ),
+            value: controller.budgetNotificationsEnabled,
+            onChanged: (enabled) => setBudgetNotifications(controller, enabled),
+          ),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('manage-categories'),
+          onPressed: () => manageCategories(controller),
+          icon: const Icon(Icons.category_outlined),
+          label: const Text('Manage categories'),
+        ),
         for (final category in categories)
           Card(
+            key: ValueKey('category-plan-$category'),
+            color: _categoryAccent(
+              category,
+              controller.transactionCategories,
+            ).withValues(alpha: 0.12),
             child: ListTile(
+              leading: CircleAvatar(
+                radius: 9,
+                backgroundColor: _categoryAccent(
+                  category,
+                  controller.transactionCategories,
+                ),
+              ),
               title: Text(category),
               subtitle: Text(
                 controller.budgets[category] == null
@@ -1541,21 +1677,326 @@ class _PlanPageState extends State<PlanPage> {
         const SizedBox(height: 12),
         Text('Local insights', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
-        for (final category in categories)
-          if (controller.budgets[category] != null &&
-              controller.expenseForCategory(category) >
-                  controller.budgets[category]!)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.insights_outlined),
-                title: Text('$category spending exceeded its budget'),
-                subtitle: Text(
-                  '${formatPaise(controller.expenseForCategory(category))} spent; '
-                  '${formatPaise(controller.budgets[category]!)} monthly budget.',
-                ),
+        for (final category in controller.overBudgetCategories())
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.insights_outlined, color: _red),
+              title: Text('$category spending exceeded its budget'),
+              subtitle: Text(
+                '${formatPaise(controller.expenseForCategory(category))} spent; '
+                '${formatPaise(controller.budgets[category]!)} monthly budget.',
               ),
             ),
+          ),
       ],
+    );
+  }
+}
+
+class CategoryManagerDialog extends StatefulWidget {
+  const CategoryManagerDialog({super.key, required this.controller});
+
+  final MvpController controller;
+
+  @override
+  State<CategoryManagerDialog> createState() => _CategoryManagerDialogState();
+}
+
+class _CategoryManagerDialogState extends State<CategoryManagerDialog> {
+  final nameController = TextEditingController();
+  String? error;
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addCategory() async {
+    try {
+      await widget.controller.addCategory(nameController.text);
+      if (!mounted) return;
+      nameController.clear();
+      setState(() => error = null);
+    } on ArgumentError {
+      if (mounted) {
+        setState(
+          () => error = 'Use a unique category name of 1–30 characters; up to 50 categories are supported.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => error = 'Could not save this category. Reload local data.',
+        );
+      }
+    }
+  }
+
+  Future<void> _archiveCategory(String category) async {
+    try {
+      await widget.controller.archiveCategory(category);
+      if (mounted) setState(() => error = null);
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Could not remove this category.');
+      }
+    }
+  }
+
+  Future<void> _restoreCategory(String category) async {
+    try {
+      await widget.controller.restoreCategory(category);
+      if (mounted) setState(() => error = null);
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Could not restore this category.');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final customCategories = widget.controller.categories.where(
+      (category) => !defaultTransactionCategories.contains(category),
+    );
+    final standardCategories = widget.controller.categories.where(
+      defaultTransactionCategories.contains,
+    );
+    return AlertDialog(
+      title: const Text('Manage categories'),
+      content: SizedBox(
+        width: 400,
+        height: 420,
+        child: ListView(
+          key: const ValueKey('category-manager-list'),
+          children: [
+            const Text(
+              'Removing a category hides it from new entries. Existing transactions and budgets are preserved.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('new-category-name'),
+              controller: nameController,
+              maxLength: 30,
+              decoration: InputDecoration(
+                labelText: 'New category',
+                errorText: error,
+                suffixIcon: IconButton(
+                  tooltip: 'Add category',
+                  onPressed: _addCategory,
+                  icon: const Icon(Icons.add),
+                ),
+              ),
+              onSubmitted: (_) => _addCategory(),
+            ),
+            for (final category in customCategories)
+              ListTile(
+                dense: true,
+                tileColor: _categoryAccent(
+                  category,
+                  widget.controller.transactionCategories,
+                ).withValues(alpha: 0.12),
+                leading: CircleAvatar(
+                  radius: 7,
+                  backgroundColor: _categoryAccent(
+                    category,
+                    widget.controller.transactionCategories,
+                  ),
+                ),
+                title: Text(category),
+                trailing: IconButton(
+                  key: ValueKey('archive-category-$category'),
+                  tooltip: 'Remove $category',
+                  onPressed: () => _archiveCategory(category),
+                  icon: const Icon(Icons.remove_circle_outline),
+                ),
+              ),
+            if (widget.controller.archivedCategories.isNotEmpty) ...[
+              const Divider(),
+              const Text('Removed categories'),
+              for (final category in widget.controller.archivedCategories)
+                ListTile(
+                  dense: true,
+                  tileColor: _categoryAccent(
+                    category,
+                    widget.controller.transactionCategories,
+                  ).withValues(alpha: 0.12),
+                  leading: CircleAvatar(
+                    radius: 7,
+                    backgroundColor: _categoryAccent(
+                      category,
+                      widget.controller.transactionCategories,
+                    ),
+                  ),
+                  title: Text(category),
+                  trailing: TextButton(
+                    key: ValueKey('restore-category-$category'),
+                    onPressed: () => _restoreCategory(category),
+                    child: const Text('Restore'),
+                  ),
+                ),
+            ],
+            if (standardCategories.isNotEmpty) ...[
+              const Divider(),
+              const Text('Built-in categories'),
+              for (final category in standardCategories)
+                ListTile(
+                  dense: true,
+                  tileColor: _categoryAccent(
+                    category,
+                    widget.controller.transactionCategories,
+                  ).withValues(alpha: 0.12),
+                  leading: CircleAvatar(
+                    radius: 7,
+                    backgroundColor: _categoryAccent(
+                      category,
+                      widget.controller.transactionCategories,
+                    ),
+                  ),
+                  title: Text(category),
+                  subtitle: category == 'Other'
+                      ? const Text('Required fallback category')
+                      : null,
+                  trailing: category == 'Other'
+                      ? null
+                      : IconButton(
+                          key: ValueKey('archive-category-$category'),
+                          tooltip: 'Remove $category',
+                          onPressed: () => _archiveCategory(category),
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
+}
+
+class BudgetComparisonPage extends StatelessWidget {
+  const BudgetComparisonPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = FinAdvisorScope.of(context);
+    final month = DateTime.now();
+    final categories = controller.categoriesForMonth(month);
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(
+          'Category comparison',
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Current month: recorded expense compared with each category’s monthly budget. '
+          'Transfers and refunds are excluded.',
+        ),
+        const SizedBox(height: 8),
+        const Text('Set or edit limits in Plan.'),
+        for (final category in categories)
+          _CategoryBudgetComparison(
+            category: category,
+            categories: controller.transactionCategories,
+            spent: controller.expenseForCategory(category, month: month),
+            budget: controller.budgets[category],
+          ),
+        if (categories.isEmpty)
+          const Card(
+            child: ListTile(
+              title: Text('No categories are available'),
+              subtitle: Text('Add categories from the Plan tab.'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _CategoryBudgetComparison extends StatelessWidget {
+  const _CategoryBudgetComparison({
+    required this.category,
+    required this.categories,
+    required this.spent,
+    required this.budget,
+  });
+
+  final String category;
+  final List<String> categories;
+  final int spent;
+  final int? budget;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasBudget = budget != null && budget! > 0;
+    final over = hasBudget && spent > budget!;
+    final approaching = hasBudget && !over && spent * 10 >= budget! * 9;
+    final statusColor = !hasBudget
+        ? _blue
+        : over
+        ? _red
+        : approaching
+        ? _yellow
+        : _green;
+    final status = !hasBudget
+        ? 'No budget set'
+        : over
+        ? 'Over budget by ${formatPaise(spent - budget!)}'
+        : approaching
+        ? 'Approaching budget'
+        : 'Within budget';
+    final categoryColor = _categoryAccent(category, categories);
+    return Card(
+      key: ValueKey('category-compare-$category'),
+      color: categoryColor.withValues(alpha: 0.12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      CircleAvatar(radius: 8, backgroundColor: categoryColor),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(category)),
+                    ],
+                  ),
+                ),
+                Text(status, style: TextStyle(color: statusColor)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              hasBudget
+                  ? '${formatPaise(spent)} spent of ${formatPaise(budget!)}'
+                  : '${formatPaise(spent)} spent this month',
+            ),
+            if (hasBudget) ...[
+              const SizedBox(height: 8),
+              Semantics(
+                label: '$category budget usage',
+                child: LinearProgressIndicator(
+                  value: (spent / budget!).clamp(0, 1).toDouble(),
+                  color: statusColor,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1566,12 +2007,14 @@ class ProfilePage extends StatefulWidget {
     required this.profileRepository,
     required this.onLockChanged,
     required this.onProfileWriteFailed,
+    required this.onDisplayNameChanged,
     this.authenticate,
   });
 
   final LocalProfileRepository profileRepository;
   final ValueChanged<bool> onLockChanged;
   final VoidCallback onProfileWriteFailed;
+  final ValueChanged<String> onDisplayNameChanged;
   final Future<bool> Function()? authenticate;
 
   @override
@@ -1618,13 +2061,14 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Future<void> _profileChange(Future<void> Function() change) async {
+  Future<bool> _profileChange(Future<void> Function() change) async {
     setState(() => loading = true);
     try {
       await change();
       if (mounted) await _load();
+      return mounted && !loadFailed;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) return false;
       widget.onProfileWriteFailed();
       setState(() {
         loading = false;
@@ -1633,6 +2077,7 @@ class _ProfilePageState extends State<ProfilePage> {
             'The change could not be confirmed and may be incomplete. '
             'Retry to reload and check your data.';
       });
+      return false;
     }
   }
 
@@ -1643,7 +2088,9 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     if (result == null) return;
     if (!mounted) return;
-    await _profileChange(() => profileRepository.write(result));
+    if (await _profileChange(() => profileRepository.write(result))) {
+      widget.onDisplayNameChanged(result.name);
+    }
   }
 
   Future<void> toggleLock(bool enabled) async {
@@ -1677,10 +2124,11 @@ class _ProfilePageState extends State<ProfilePage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Delete all local data?'),
+        title: const Text('Permanently delete local data?'),
         content: const Text(
-          'This permanently deletes the profile, transactions, budgets, '
-          'imports, and app-lock setting stored by this installation.',
+          'This permanently deletes all transactions, imports, budgets, and '
+          'profile data stored on this device. This cannot be undone or '
+          'reverted, and deleted transactions cannot be recovered.',
         ),
         actions: [
           TextButton(
@@ -1689,7 +2137,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete all'),
+            child: const Text('Delete permanently'),
           ),
         ],
       ),
@@ -1707,14 +2155,37 @@ class _ProfilePageState extends State<ProfilePage> {
     } catch (_) {
       authenticated = false;
     }
-    if (!authenticated) return;
+    if (!authenticated) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Data was not deleted because device authentication was not completed.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     if (!mounted) return;
     final onLockChanged = widget.onLockChanged;
-    await _profileChange(() async {
+    final deleted = await _profileChange(() async {
       await controller.deleteAllData(profileRepository);
       onLockChanged(false);
     });
+    if (deleted) {
+      widget.onDisplayNameChanged('');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'All local transactions and data were permanently deleted.',
+            ),
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -1743,8 +2214,8 @@ class _ProfilePageState extends State<ProfilePage> {
         Text('Your profile', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 12),
         const Text(
-          'One fictional local profile. Contact details are unverified and '
-          'are not used for sign-in or recovery.',
+          'Use fictional details only. Profile data stays on this device. '
+          'Contact details are unverified and are not used for sign-in or recovery.',
         ),
         const SizedBox(height: 16),
         Card(
@@ -1756,7 +2227,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 )
               : ListTile(
                   leading: const Icon(Icons.person_outline),
-                  title: const Text('Local fictional profile'),
+                  title: Text(
+                    profile!.name.isEmpty ? 'Local profile' : profile!.name,
+                  ),
                   subtitle: Text('${profile!.email}\n${profile!.phone}'),
                 ),
         ),
@@ -1798,12 +2271,16 @@ class ProfileDialog extends StatefulWidget {
 
 class _ProfileDialogState extends State<ProfileDialog> {
   final formKey = GlobalKey<FormState>();
+  late final TextEditingController nameController;
   late final TextEditingController emailController;
   late final TextEditingController phoneController;
 
   @override
   void initState() {
     super.initState();
+    nameController = TextEditingController(
+      text: widget.initial?.name ?? 'Alex',
+    );
     emailController = TextEditingController(
       text: widget.initial?.email ?? 'alex@example.com',
     );
@@ -1814,6 +2291,7 @@ class _ProfileDialogState extends State<ProfileDialog> {
 
   @override
   void dispose() {
+    nameController.dispose();
     emailController.dispose();
     phoneController.dispose();
     super.dispose();
@@ -1828,6 +2306,14 @@ class _ProfileDialogState extends State<ProfileDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            TextFormField(
+              controller: nameController,
+              maxLength: 50,
+              decoration: const InputDecoration(
+                labelText: 'Fictional display name',
+              ),
+              validator: DemoProfile.validateName,
+            ),
             TextFormField(
               controller: emailController,
               decoration: const InputDecoration(labelText: 'Fictional email'),
@@ -1852,6 +2338,7 @@ class _ProfileDialogState extends State<ProfileDialog> {
             Navigator.pop(
               context,
               DemoProfile(
+                name: nameController.text.trim(),
                 email: emailController.text.trim().toLowerCase(),
                 phone: phoneController.text.trim(),
               ),
@@ -1864,18 +2351,54 @@ class _ProfileDialogState extends State<ProfileDialog> {
   }
 }
 
+class _GuideStep {
+  const _GuideStep(this.title, this.message);
+
+  final String title;
+  final String message;
+}
+
+const _firstTimeGuideSteps = [
+  _GuideStep(
+    'Home',
+    'Tap Analyze & update dashboard to review this month’s spending, budget status, and priority breakdown.',
+  ),
+  _GuideStep(
+    'Activity',
+    'Add expenses manually or choose a local statement to review. Check imported rows before saving.',
+  ),
+  _GuideStep(
+    'Compare',
+    'Compare this month’s spending in each category with its budget.',
+  ),
+  _GuideStep(
+    'Plan',
+    'Set monthly category budgets, manage categories, and optionally enable local alerts.',
+  ),
+  _GuideStep(
+    'Profile',
+    'Set a display name, manage the device lock, or permanently delete local data.',
+  ),
+];
+
 class DemoHome extends StatefulWidget {
   const DemoHome({
     super.key,
     required this.profileRepository,
     required this.onLockChanged,
     required this.onProfileWriteFailed,
+    required this.onDisplayNameChanged,
+    required this.displayName,
+    this.enableFirstTimeGuide = false,
     this.authenticate,
   });
 
   final LocalProfileRepository profileRepository;
   final ValueChanged<bool> onLockChanged;
   final VoidCallback onProfileWriteFailed;
+  final ValueChanged<String> onDisplayNameChanged;
+  final String displayName;
+  final bool enableFirstTimeGuide;
   final Future<bool> Function()? authenticate;
 
   @override
@@ -1884,17 +2407,103 @@ class DemoHome extends StatefulWidget {
 
 class _DemoHomeState extends State<DemoHome> {
   int selectedPage = 0;
+  bool _guideCheckStarted = false;
+  bool _guideOpen = false;
+
+  Future<void> _showGuide({bool force = false}) async {
+    if (_guideOpen || !mounted) return;
+    _guideOpen = true;
+    try {
+      if (!force &&
+          await widget.profileRepository.hasCompletedFirstTimeGuide()) {
+        return;
+      }
+      if (!mounted) return;
+      setState(() => selectedPage = 0);
+      var step = 0;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, updateDialog) {
+            final current = _firstTimeGuideSteps[step];
+            return AlertDialog(
+              key: const ValueKey('first-time-user-guide'),
+              title: Text(
+                'Getting started · ${step + 1} of 5 · ${current.title}',
+              ),
+              content: Text(current.message),
+              actions: [
+                TextButton(
+                  key: const ValueKey('skip-user-guide'),
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Skip guide'),
+                ),
+                if (step > 0)
+                  TextButton(
+                    onPressed: () {
+                      final previous = step - 1;
+                      setState(() => selectedPage = previous);
+                      updateDialog(() => step = previous);
+                    },
+                    child: const Text('Back'),
+                  ),
+                FilledButton(
+                  key: const ValueKey('next-user-guide'),
+                  onPressed: () {
+                    if (step == _firstTimeGuideSteps.length - 1) {
+                      Navigator.pop(dialogContext);
+                      return;
+                    }
+                    final next = step + 1;
+                    setState(() => selectedPage = next);
+                    updateDialog(() => step = next);
+                  },
+                  child: Text(
+                    step == _firstTimeGuideSteps.length - 1 ? 'Finish' : 'Next',
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      await widget.profileRepository.markFirstTimeGuideComplete();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The guide could not be saved. You can reopen it from the help button.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      _guideOpen = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final controller = FinAdvisorScope.of(context);
+    if (widget.enableFirstTimeGuide &&
+        controller.loaded &&
+        !_guideCheckStarted) {
+      _guideCheckStarted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_showGuide());
+      });
+    }
     final pages = [
-      const OverviewPage(),
+      OverviewPage(displayName: widget.displayName),
       const ActivityPage(),
+      const BudgetComparisonPage(),
       const PlanPage(),
       ProfilePage(
         profileRepository: widget.profileRepository,
         onLockChanged: widget.onLockChanged,
         onProfileWriteFailed: widget.onProfileWriteFailed,
+        onDisplayNameChanged: widget.onDisplayNameChanged,
         authenticate: widget.authenticate,
       ),
     ];
@@ -1907,9 +2516,14 @@ class _DemoHomeState extends State<DemoHome> {
             Text('TrueNorthSpend'),
           ],
         ),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
+        actions: [
+          IconButton(
+            tooltip: 'Open first-time user guide',
+            onPressed: () => unawaited(_showGuide(force: true)),
+            icon: const Icon(Icons.help_outline),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
             child: Center(child: Text('LOCAL MVP')),
           ),
         ],
@@ -1933,18 +2547,30 @@ class _DemoHomeState extends State<DemoHome> {
         selectedIndex: selectedPage,
         onDestinationSelected: (index) => setState(() => selectedPage = index),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            label: 'Home',
+            tooltip: 'View and analyze your spending dashboard',
+          ),
           NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             label: 'Activity',
+            tooltip: 'Add, import, and review transactions',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.compare_arrows_outlined),
+            label: 'Compare',
+            tooltip: 'Compare spending with category budgets',
           ),
           NavigationDestination(
             icon: Icon(Icons.track_changes_outlined),
             label: 'Plan',
+            tooltip: 'Set budgets and manage categories',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
             label: 'Profile',
+            tooltip: 'Manage your name, app lock, and local data',
           ),
         ],
       ),
@@ -1961,8 +2587,40 @@ String formatPaise(int paise) {
 String formatSignedPaise(int paise) =>
     paise < 0 ? '− ${formatPaise(-paise)}' : formatPaise(paise);
 
-class OverviewPage extends StatelessWidget {
-  const OverviewPage({super.key});
+Color _categoryAccent(String category, List<String> categories) {
+  final index = categories.indexOf(category);
+  final colorIndex = index >= 0 ? index : (category.hashCode & 0x7fffffff) % 50;
+  final hue = (colorIndex * 137.508) % 360;
+  return HSLColor.fromAHSL(1, hue, 0.56, 0.72).toColor();
+}
+
+class OverviewPage extends StatefulWidget {
+  const OverviewPage({super.key, this.displayName = ''});
+
+  final String displayName;
+
+  @override
+  State<OverviewPage> createState() => _OverviewPageState();
+}
+
+class _OverviewPageState extends State<OverviewPage> {
+  bool _analysisVisible = false;
+  bool _analyzing = false;
+  DateTime? _lastAnalyzedAt;
+
+  Future<void> _analyze() async {
+    setState(() {
+      _analyzing = true;
+      _analysisVisible = false;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (!mounted) return;
+    setState(() {
+      _analyzing = false;
+      _analysisVisible = true;
+      _lastAnalyzedAt = DateTime.now();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1972,23 +2630,102 @@ class OverviewPage extends StatelessWidget {
     final expense = controller.totalForType('Expense', month: month);
     final need = controller.expenseForPriority('Need', month: month);
     final want = controller.expenseForPriority('Want', month: month);
-    final income = controller.totalForType('Income', month: month);
-    final net = income - expense;
-    final savingsGoal = controller.savingsGoalPaise;
-    final savingsProgress = controller.savingsProgressPercent(month: month);
-    final savingsTitle = controller.savingsMilestoneTitle(month: month);
+    final unclassified = controller.expenseForPriority(
+      'Unclassified',
+      month: month,
+    );
+    final budget = controller.totalBudgetPaise;
+    final budgetedExpenses = controller.budgetedExpenseTotal(month: month);
+    final remaining = budget - budgetedExpenses;
+    final overBudget = controller.overBudgetCategories(month: month);
+    final budgetStatus = budget == 0
+        ? 'Set category budgets'
+        : budgetedExpenses > budget
+        ? 'Over budget'
+        : budgetedExpenses * 10 >= budget * 9
+        ? 'Approaching budget'
+        : 'Within budget';
+    final statusColor = budget == 0
+        ? _blue
+        : budgetedExpenses > budget
+        ? _red
+        : budgetedExpenses * 10 >= budget * 9
+        ? _yellow
+        : _green;
+    final greeting = widget.displayName.trim().isEmpty
+        ? 'Good morning'
+        : 'Good morning, ${widget.displayName.trim()}';
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         Text('YOUR FINANCIAL OVERVIEW', style: theme.textTheme.labelSmall),
         const SizedBox(height: 8),
-        Text('Good morning, Alex', style: theme.textTheme.headlineMedium),
+        Text(greeting, style: theme.textTheme.headlineMedium),
         const SizedBox(height: 6),
         Text(
           'Month: ${month.year}-${month.month.toString().padLeft(2, '0')}. '
           'Gross expenses only; transfers, refunds and undated records are excluded.',
         ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const ValueKey('analyze-spending'),
+          onPressed: _analyzing ? null : _analyze,
+          icon: const Icon(Icons.analytics_outlined),
+          label: const Text('Analyze & update dashboard'),
+        ),
+        if (_analyzing) ...[
+          const SizedBox(height: 8),
+          const LinearProgressIndicator(
+            key: ValueKey('analysis-progress'),
+            color: _blue,
+          ),
+          const SizedBox(height: 4),
+          const Text('Reviewing this month’s recorded spending…'),
+        ],
+        if (_analysisVisible) ...[
+          const SizedBox(height: 10),
+          Text('Spending observations', style: theme.textTheme.titleLarge),
+          Card(
+            key: const ValueKey('spending-analysis'),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (expense == 0)
+                    const Text('No current-month expenses are recorded yet.')
+                  else ...[
+                    if (overBudget.isEmpty && budget > 0)
+                      const Text(
+                        'No category budget has been exceeded this month.',
+                      ),
+                    for (final category in overBudget)
+                      Text(
+                        '$category: ${formatPaise(controller.expenseForCategory(category, month: month))} '
+                        'spent, ${formatPaise(controller.budgets[category]!)} '
+                        'budget (${formatPaise(controller.expenseForCategory(category, month: month) - controller.budgets[category]!)} over).',
+                      ),
+                    Text(
+                      'Priority totals: Need (necessity) ${formatPaise(need)}, Want '
+                      '${formatPaise(want)}, Unclassified '
+                      '${formatPaise(unclassified)}.',
+                    ),
+                  ],
+                  if (_lastAnalyzedAt != null)
+                    Text(
+                      'Updated ${TimeOfDay.fromDateTime(_lastAnalyzedAt!).format(context)}',
+                    ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Based on valid, dated entries for the current month. '
+                    'These are observations, not financial advice.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 24),
         Card(
           clipBehavior: Clip.antiAlias,
@@ -2005,16 +2742,19 @@ class OverviewPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         'Monthly gross expenses',
-                        style: TextStyle(color: Colors.white70),
+                        style: TextStyle(
+                          color: statusColor,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       Icon(
                         Icons.account_balance_wallet_outlined,
-                        color: _white,
+                        color: statusColor,
                       ),
                     ],
                   ),
@@ -2028,25 +2768,33 @@ class OverviewPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    'Income minus expenses',
+                    'Budget remaining',
                     style: theme.textTheme.titleLarge?.copyWith(
                       color: Colors.white,
                     ),
                   ),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.account_balance_wallet_outlined,
-                      ),
-                      title: const Text('Income minus expenses'),
-                      trailing: Text(
-                        '${net >= 0 ? '+' : '−'} ${formatPaise(net.abs())}',
+                  if (budget == 0)
+                    const Text('Set monthly category budgets in Plan.')
+                  else ...[
+                    Text(
+                      formatSignedPaise(remaining),
+                      key: const ValueKey('home-budget-remaining'),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: statusColor,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '$budgetStatus · ${formatPaise(budgetedExpenses)} spent '
+                      'against ${formatPaise(budget)} in categories with budgets',
+                      style: TextStyle(color: statusColor),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   const Text(
-                    'Exact paise; local and fictional',
+                    'Remaining amount compares only categories with budgets. '
+                    'Transfers and refunds are excluded.',
                     style: TextStyle(color: Colors.white70),
                   ),
                 ],
@@ -2055,82 +2803,91 @@ class OverviewPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
-        Text('Your financial wellbeing', style: theme.textTheme.titleLarge),
+        Text('Budget status', style: theme.textTheme.titleLarge),
         Card(
-          key: const ValueKey('wellbeing-goal-card'),
+          key: const ValueKey('wellbeing-budget-card'),
           color: _navy,
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (savingsGoal == null)
+                if (budget == 0)
                   const Text(
-                    'Set a monthly savings goal in Plan to see progress from the income and expenses recorded here.',
-                  )
-                else if (income == 0)
-                  Text(
-                    'Your monthly target is ${formatPaise(savingsGoal)}. '
-                    'Add recorded income for this month to estimate progress.',
+                    'Set category budgets in Plan to track monthly spending against your limits.',
                   )
                 else ...[
                   Row(
                     children: [
-                      Icon(
-                        savingsTitle == 'Goal Achiever'
-                            ? Icons.emoji_events_outlined
-                            : Icons.savings_outlined,
-                        color: _navy,
-                      ),
+                      Icon(Icons.track_changes_outlined, color: statusColor),
                       const SizedBox(width: 8),
                       Text(
-                        savingsTitle ?? 'Monthly goal progress',
-                        style: theme.textTheme.titleMedium,
+                        budgetStatus,
+                        key: const ValueKey('home-budget-status'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: statusColor,
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${formatPaise(net > 0 ? net : 0)} of '
-                    '${formatPaise(savingsGoal)} recorded net toward this month’s goal',
+                    '${formatPaise(budgetedExpenses)} of ${formatPaise(budget)} '
+                    'spent in categories with a monthly budget.',
                   ),
                   const SizedBox(height: 8),
                   Semantics(
-                    label: '$savingsProgress% of monthly savings goal',
+                    label: 'Budget usage progress',
                     child: LinearProgressIndicator(
-                      value: savingsProgress! / 100,
-                      color: _blue,
+                      key: const ValueKey('home-budget-progress'),
+                      value: (budgetedExpenses / budget).clamp(0, 1).toDouble(),
+                      color: statusColor,
                       backgroundColor: _white,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Recorded net this month: ${formatSignedPaise(net)}. '
-                    'Estimate from entries in this app, not an account balance. '
-                    'Milestone title updates when records change.',
+                    'The bar stops at 100%; over-budget amounts remain shown '
+                    'above. Only valid, dated expense records are counted.',
                   ),
                 ],
               ],
             ),
           ),
         ),
+        if (overBudget.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          for (final category in overBudget)
+            Card(
+              key: ValueKey('home-budget-alert-$category'),
+              color: _red,
+              child: ListTile(
+                leading: const Icon(Icons.warning_amber_rounded, color: _white),
+                title: Text('$category is over its monthly budget'),
+                subtitle: Text(
+                  '${formatPaise(controller.expenseForCategory(category, month: month))} '
+                  'spent of ${formatPaise(controller.budgets[category]!)}.',
+                ),
+              ),
+            ),
+        ],
         const SizedBox(height: 18),
-        Text('Need / Want', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 18),
+        Text(
+          'Expense distribution by priority',
+          style: theme.textTheme.titleLarge,
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Expense amounts grouped as Need (necessity), Want, or Unclassified.',
+        ),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [const Text('Need'), Text(formatPaise(need))],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [const Text('Want'), Text(formatPaise(want))],
-                ),
-              ],
+            child: ExpensePriorityPieChart(
+              need: need,
+              want: want,
+              unclassified: unclassified,
             ),
           ),
         ),
@@ -2140,30 +2897,31 @@ class OverviewPage extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Column(
-              children:
-                  const [
-                    'Groceries',
-                    'Housing',
-                    'Utilities',
-                    'Transport',
-                    'Dining',
-                    'Health',
-                    'Education',
-                    'Entertainment',
-                    'Other',
-                  ].map((category) {
-                    final amount = controller.expenseForCategory(
-                      category,
-                      month: month,
-                    );
-                    return amount == 0
-                        ? const SizedBox.shrink()
-                        : ListTile(
-                            dense: true,
-                            title: Text(category),
-                            trailing: Text(formatPaise(amount)),
-                          );
-                  }).toList(),
+              children: controller.categoriesForMonth(month).map((category) {
+                final amount = controller.expenseForCategory(
+                  category,
+                  month: month,
+                );
+                return amount == 0
+                    ? const SizedBox.shrink()
+                    : ListTile(
+                        key: ValueKey('home-category-$category'),
+                        tileColor: _categoryAccent(
+                          category,
+                          controller.transactionCategories,
+                        ).withValues(alpha: 0.12),
+                        leading: CircleAvatar(
+                          radius: 8,
+                          backgroundColor: _categoryAccent(
+                            category,
+                            controller.transactionCategories,
+                          ),
+                        ),
+                        dense: true,
+                        title: Text(category),
+                        trailing: Text(formatPaise(amount)),
+                      );
+              }).toList(),
             ),
           ),
         ),
@@ -2203,6 +2961,104 @@ class OverviewPage extends StatelessWidget {
   }
 }
 
+class _ExpenseSlice {
+  const _ExpenseSlice(this.label, this.amount, this.color);
+
+  final String label;
+  final int amount;
+  final Color color;
+}
+
+class ExpensePriorityPieChart extends StatelessWidget {
+  const ExpensePriorityPieChart({
+    super.key,
+    required this.need,
+    required this.want,
+    required this.unclassified,
+  });
+
+  final int need;
+  final int want;
+  final int unclassified;
+
+  @override
+  Widget build(BuildContext context) {
+    final slices = [
+      _ExpenseSlice('Need (necessity)', need, _blue),
+      _ExpenseSlice('Want', want, _yellow),
+      _ExpenseSlice('Unclassified', unclassified, const Color(0xff9ca3af)),
+    ];
+    final total = slices.fold<int>(0, (sum, slice) => sum + slice.amount);
+    return Column(
+      children: [
+        if (total == 0)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('No expense data to chart yet.'),
+          )
+        else
+          Semantics(
+            label: 'Pie chart of expense amounts by priority',
+            child: SizedBox(
+              width: 184,
+              height: 184,
+              child: CustomPaint(
+                painter: _ExpensePiePainter(slices: slices, total: total),
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        for (final slice in slices)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(radius: 7, backgroundColor: slice.color),
+            title: Text(slice.label),
+            trailing: Text(
+              '${formatPaise(slice.amount)} · '
+              '${total == 0 ? 0 : (slice.amount * 100 / total).round()}%',
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ExpensePiePainter extends CustomPainter {
+  const _ExpensePiePainter({required this.slices, required this.total});
+
+  final List<_ExpenseSlice> slices;
+  final int total;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    var startAngle = -math.pi / 2;
+    for (final slice in slices) {
+      if (slice.amount == 0) continue;
+      final sweep = 2 * math.pi * slice.amount / total;
+      canvas.drawArc(
+        bounds,
+        startAngle,
+        sweep,
+        true,
+        Paint()..color = slice.color,
+      );
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ExpensePiePainter oldDelegate) =>
+      oldDelegate.total != total ||
+      oldDelegate.slices.length != slices.length ||
+      List.generate(slices.length, (index) {
+        final old = oldDelegate.slices[index];
+        final current = slices[index];
+        return old.amount != current.amount || old.color != current.color;
+      }).any((changed) => changed);
+}
+
 class ActivityPage extends StatefulWidget {
   const ActivityPage({super.key});
 
@@ -2215,12 +3071,15 @@ class _ActivityPageState extends State<ActivityPage> {
   String category = 'All';
   String priority = 'All';
   String accountType = 'All';
+  bool showAllTransactions = false;
+  bool isBusy = false;
+  String busyMessage = '';
 
   Future<void> addTransaction(MvpController controller) async {
     final result = await showDialog<DemoTransaction>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const TransactionDialog(),
+      builder: (_) => TransactionDialog(categories: controller.categories),
     );
     if (result == null) return;
     if (!mounted) return;
@@ -2251,7 +3110,10 @@ class _ActivityPageState extends State<ActivityPage> {
     final result = await showDialog<DemoTransaction>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => TransactionDialog(initial: transaction),
+      builder: (_) => TransactionDialog(
+        initial: transaction,
+        categories: controller.categories,
+      ),
     );
     if (result == null) return;
     if (!mounted) return;
@@ -2411,6 +3273,12 @@ class _ActivityPageState extends State<ActivityPage> {
       );
       if (picked == null) return;
       isPdf = picked.name.toLowerCase().endsWith('.pdf');
+      if (!mounted) return;
+      setState(() {
+        isBusy = true;
+        busyMessage = isPdf ? 'Reading and processing PDF…' : 'Reading CSV…';
+      });
+      await Future<void>.delayed(Duration.zero);
       if (isPdf) {
         final buffer = BytesBuilder(copy: false);
         await for (final chunk in picked.readAsByteStream()) {
@@ -2449,8 +3317,30 @@ class _ActivityPageState extends State<ActivityPage> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(errorMessage)));
       return;
+    } finally {
+      if (mounted && isBusy) {
+        setState(() {
+          isBusy = false;
+          busyMessage = '';
+        });
+      }
     }
-    controller.prepareImport(parsed.rows);
+    if (!mounted) return;
+    setState(() {
+      isBusy = true;
+      busyMessage = 'Preparing imported transactions…';
+    });
+    await Future<void>.delayed(Duration.zero);
+    try {
+      controller.prepareImport(parsed.rows);
+    } finally {
+      if (mounted) {
+        setState(() {
+          isBusy = false;
+          busyMessage = '';
+        });
+      }
+    }
     if (!mounted) return;
     final result = await showDialog<List<CsvImportRow>>(
       context: context,
@@ -2461,13 +3351,27 @@ class _ActivityPageState extends State<ActivityPage> {
           warnings: parsed.warnings,
         ),
         title: isPdf ? 'Review PDF import' : 'Review CSV import',
+        categories: controller.categories,
       ),
     );
     if (!mounted || result == null || result.isEmpty) return;
-    await _runDataChange(
-      context,
-      () => controller.importRows(result, source: isPdf ? 'PDF' : 'CSV'),
-    );
+    setState(() {
+      isBusy = true;
+      busyMessage = 'Saving imported transactions…';
+    });
+    try {
+      await _runDataChange(
+        context,
+        () => controller.importRows(result, source: isPdf ? 'PDF' : 'CSV'),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isBusy = false;
+          busyMessage = '';
+        });
+      }
+    }
   }
 
   Future<void> undoLatestImport(MvpController controller) async {
@@ -2503,18 +3407,7 @@ class _ActivityPageState extends State<ActivityPage> {
   @override
   Widget build(BuildContext context) {
     final controller = FinAdvisorScope.of(context);
-    final categories = [
-      'All',
-      'Groceries',
-      'Housing',
-      'Utilities',
-      'Transport',
-      'Dining',
-      'Health',
-      'Education',
-      'Entertainment',
-      'Other',
-    ];
+    final categories = ['All', ...controller.transactionCategories];
     final filtered = controller.items.where((item) {
       final matchesSearch =
           search.isEmpty ||
@@ -2530,147 +3423,205 @@ class _ActivityPageState extends State<ActivityPage> {
     }).toList();
 
     return Scaffold(
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: Column(
         children: [
-          Text(
-            'Your transactions',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const SizedBox(height: 8),
-          const Text('Search, filter, add, edit, delete, and review imports.'),
-          const SizedBox(height: 12),
-          TextField(
-            decoration: const InputDecoration(
-              labelText: 'Search description',
-              prefixIcon: Icon(Icons.search),
+          if (isBusy) ...[
+            LinearProgressIndicator(
+              key: const ValueKey('activity-busy-progress'),
+              color: _blue,
+              backgroundColor: _navy,
             ),
-            onChanged: (value) => setState(() => search = value),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              DropdownButton<String>(
-                value: category,
-                items: categories
-                    .map(
-                      (value) =>
-                          DropdownMenuItem(value: value, child: Text(value)),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) setState(() => category = value);
-                },
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  busyMessage,
+                  key: const ValueKey('activity-busy-message'),
+                ),
               ),
-              DropdownButton<String>(
-                value: priority,
-                items: const ['All', 'Need', 'Want', 'Unclassified']
-                    .map(
-                      (value) =>
-                          DropdownMenuItem(value: value, child: Text(value)),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) setState(() => priority = value);
-                },
-              ),
-              DropdownButton<String>(
-                key: const ValueKey('activity-account-filter'),
-                value: accountType,
-                items: const ['All', 'Cash', 'UPI', 'Unassigned']
-                    .map(
-                      (value) =>
-                          DropdownMenuItem(value: value, child: Text(value)),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) setState(() => accountType = value);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => importTransactions(controller),
-            icon: const Icon(Icons.upload_file_outlined),
-            label: const Text('Import CSV or PDF statement'),
-          ),
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text(
-              'Choose a local file. PDF statements create one reviewable row '
-              'per transaction and must use one transaction per line, start '
-              'each row with YYYY-MM-DD or DD/MM/YYYY, and include a '
-              'description and positive INR amount; type is optional. '
-              'PDFs are limited to 50 MB, 50 pages, and 25,000 transactions; '
-              'not every bank layout is supported. CSV files are limited to '
-              '10 MB and 25,000 transactions. '
-              'Receipts, invoices, and bills suggest one expense from the '
-              'detected total in Add expense; review it before saving. '
-              'Saved entries can be edited later. '
-              'Choose Cash or UPI for each imported row; set transfer '
-              'direction and link matching rows after import. Invalid PDF '
-              'rows reject the whole file. Budgets are set separately.',
-            ),
-          ),
-          if (controller.importIds.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => undoLatestImport(controller),
-              icon: const Icon(Icons.undo),
-              label: const Text('Undo latest import'),
             ),
           ],
-          const SizedBox(height: 12),
-          if (filtered.isEmpty)
-            const Card(child: ListTile(title: Text('No matching transactions')))
-          else
-            Card(
-              child: Column(
-                children: filtered
-                    .map(
-                      (item) => ListTile(
-                        leading: const Icon(Icons.receipt_long_outlined),
-                        title: Text(item.description),
-                        subtitle: Text(
-                          '${item.accountType} · ${item.category} · '
-                          '${item.priority} · ${item.source}'
-                          '${item.type == 'Transfer' ? ' · ${controller.transferRouteFor(item)}' : ''}',
-                        ),
-                        trailing: item.type == 'Transfer'
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(item.amountText),
-                                  IconButton(
-                                    tooltip: item.transferGroupId == null
-                                        ? 'Link transfer rows'
-                                        : 'Unlink transfer rows',
-                                    onPressed: item.transferGroupId == null
-                                        ? () => linkTransfer(controller, item)
-                                        : () =>
-                                              unlinkTransfer(controller, item),
-                                    icon: Icon(
-                                      item.transferGroupId == null
-                                          ? Icons.link
-                                          : Icons.link_off,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : Text(item.amountText),
-                        onTap: () => editTransaction(controller, item),
-                        onLongPress: () => deleteTransaction(controller, item),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text(
+                  'Your transactions',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 8),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('Input and import guidance'),
+                  subtitle: const Text('Tap to see supported files and limits'),
+                  children: const [
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Search, filter, add, edit, delete, and review imports. '
+                        'Choose a local file. PDF statements create one reviewable '
+                        'row per transaction and must use one transaction per line, '
+                        'start each row with YYYY-MM-DD or DD/MM/YYYY, and include '
+                        'a description and positive INR amount; type is optional. '
+                        'PDFs are limited to 50 MB, 50 pages, and 25,000 transactions; '
+                        'not every bank layout is supported. CSV files are limited '
+                        'to 10 MB and 25,000 transactions. Receipts, invoices, and '
+                        'bills suggest one expense from the detected total in Add '
+                        'expense; review it before saving. Imports default to UPI, '
+                        'Expense, and Unclassified. Transfers need a direction. '
+                        'Budgets are set separately.',
                       ),
-                    )
-                    .toList(),
-              ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Search description',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (value) => setState(() => search = value),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    DropdownButton<String>(
+                      value: category,
+                      items: categories
+                          .map(
+                            (value) => DropdownMenuItem(
+                              value: value,
+                              child: Text(value),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null) setState(() => category = value);
+                      },
+                    ),
+                    DropdownButton<String>(
+                      value: priority,
+                      items: const ['All', 'Need', 'Want', 'Unclassified']
+                          .map(
+                            (value) => DropdownMenuItem(
+                              value: value,
+                              child: Text(value),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null) setState(() => priority = value);
+                      },
+                    ),
+                    DropdownButton<String>(
+                      key: const ValueKey('activity-account-filter'),
+                      value: accountType,
+                      items: const ['All', 'Cash', 'UPI', 'Unassigned']
+                          .map(
+                            (value) => DropdownMenuItem(
+                              value: value,
+                              child: Text(value),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null) setState(() => accountType = value);
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: isBusy
+                      ? null
+                      : () => importTransactions(controller),
+                  icon: const Icon(Icons.upload_file_outlined),
+                  label: const Text('Import CSV or PDF statement'),
+                ),
+                if (controller.importIds.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => undoLatestImport(controller),
+                    icon: const Icon(Icons.undo),
+                    label: const Text('Undo latest import'),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (filtered.isEmpty)
+                  const Card(
+                    child: ListTile(title: Text('No matching transactions')),
+                  )
+                else
+                  Card(
+                    child: Column(
+                      children: filtered
+                          .take(showAllTransactions ? filtered.length : 5)
+                          .map(
+                            (item) => ListTile(
+                              leading: const Icon(Icons.receipt_long_outlined),
+                              title: Text(item.description),
+                              subtitle: Text(
+                                '${item.accountType} · ${item.category} · '
+                                '${item.priority} · ${item.source}'
+                                '${item.type == 'Transfer' ? ' · ${controller.transferRouteFor(item)}' : ''}',
+                              ),
+                              trailing: item.type == 'Transfer'
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(item.amountText),
+                                        IconButton(
+                                          tooltip: item.transferGroupId == null
+                                              ? 'Link transfer rows'
+                                              : 'Unlink transfer rows',
+                                          onPressed:
+                                              item.transferGroupId == null
+                                              ? () => linkTransfer(
+                                                  controller,
+                                                  item,
+                                                )
+                                              : () => unlinkTransfer(
+                                                  controller,
+                                                  item,
+                                                ),
+                                          icon: Icon(
+                                            item.transferGroupId == null
+                                                ? Icons.link
+                                                : Icons.link_off,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Text(item.amountText),
+                              onTap: () => editTransaction(controller, item),
+                              onLongPress: () =>
+                                  deleteTransaction(controller, item),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                if (filtered.length > 5)
+                  TextButton(
+                    key: const ValueKey('toggle-transaction-list'),
+                    onPressed: () => setState(
+                      () => showAllTransactions = !showAllTransactions,
+                    ),
+                    child: Text(
+                      showAllTransactions
+                          ? 'Show first 5 transactions'
+                          : 'Show all ${filtered.length} transactions',
+                    ),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => addTransaction(controller),
+        onPressed: isBusy ? null : () => addTransaction(controller),
         icon: const Icon(Icons.add),
         label: const Text('Add expense'),
       ),

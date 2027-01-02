@@ -1,19 +1,46 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-class DemoProfile {
-  const DemoProfile({required this.email, required this.phone});
+const defaultTransactionCategories = [
+  'Groceries',
+  'Housing',
+  'Utilities',
+  'Transport',
+  'Dining',
+  'Health',
+  'Education',
+  'Entertainment',
+  'Other',
+];
 
+class DemoProfile {
+  const DemoProfile({this.name = '', required this.email, required this.phone});
+
+  final String name;
   final String email;
   final String phone;
 
-  Map<String, String> toJson() => {'email': email, 'phone': phone};
+  Map<String, String> toJson() => {
+    'name': name,
+    'email': email,
+    'phone': phone,
+  };
 
   factory DemoProfile.fromJson(Map<String, dynamic> json) {
     return DemoProfile(
+      name: json['name'] as String? ?? '',
       email: json['email'] as String,
       phone: json['phone'] as String,
     );
+  }
+
+  static String? validateName(String? value) {
+    final normalized = (value ?? '').trim();
+    if (normalized.isEmpty) return 'Enter a display name';
+    if (normalized.length > 50 || RegExp(r'[\x00-\x1f]').hasMatch(normalized)) {
+      return 'Use a name of 1–50 characters';
+    }
+    return null;
   }
 
   static String? validateEmail(String? value) {

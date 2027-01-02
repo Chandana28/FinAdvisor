@@ -19,6 +19,50 @@ void main() {
     _TestSecureStorage.failingDeleteKey = null;
   });
 
+  testWidgets('category tiles use distinct subtle colors for new categories', (
+    tester,
+  ) async {
+    const storage = _TestSecureStorage();
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    await controller.load();
+    await controller.addCategory('Travel');
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        controller: controller,
+        profileRepository: LocalProfileRepository(storage: storage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plan'));
+    await tester.pumpAndSettle();
+    Future<Color> tileAccent(String category) async {
+      final tile = find.byKey(ValueKey('category-plan-$category'));
+      await tester.scrollUntilVisible(
+        tile,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      return tester
+          .widget<CircleAvatar>(
+            find.descendant(of: tile, matching: find.byType(CircleAvatar)),
+          )
+          .backgroundColor!;
+    }
+
+    final accents = <Color>{
+      await tileAccent('Groceries'),
+      await tileAccent('Other'),
+      await tileAccent('Travel'),
+    };
+    expect(accents, hasLength(3));
+    final travelCard = tester.widget<Card>(
+      find.byKey(const ValueKey('category-plan-Travel')),
+    );
+    expect(travelCard.color!.a, lessThan(0.2));
+  });
+
   FinAdvisorApp testApp() {
     const storage = _TestSecureStorage();
     return FinAdvisorApp(
@@ -41,6 +85,7 @@ void main() {
     expect(find.text('TrueNorthSpend'), findsOneWidget);
     expect(find.byIcon(Icons.explore_rounded), findsOneWidget);
     expect(find.text('₹0.00'), findsWidgets);
+    expect(find.byKey(const ValueKey('analyze-spending')), findsOneWidget);
   });
 
   testWidgets('uses a black background with navy, blue, and white surfaces', (
@@ -48,7 +93,7 @@ void main() {
   ) async {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
-    final theme = Theme.of(tester.element(find.text('Good morning, Alex')));
+    final theme = Theme.of(tester.element(find.text('Good morning')));
     expect(theme.colorScheme.primary, const Color(0xff2563eb));
     expect(theme.colorScheme.surface, const Color(0xff142d4e));
     expect(theme.colorScheme.onSurface, const Color(0xffffffff));
@@ -57,7 +102,7 @@ void main() {
     expect(theme.scaffoldBackgroundColor, const Color(0xff000000));
   });
 
-  testWidgets('monthly savings goal shows data-backed text and blue progress', (
+  testWidgets('Home compares budget with expenses without showing income', (
     tester,
   ) async {
     const storage = _TestSecureStorage();
@@ -71,25 +116,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final cardFinder = find.byKey(const ValueKey('wellbeing-goal-card'));
-    await tester.scrollUntilVisible(
-      cardFinder,
-      500,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Plan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Set goal'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('savings-goal-input')),
-      '100.00',
-    );
-    await tester.tap(find.text('Save goal'));
-    await tester.pumpAndSettle();
-    expect(controller.savingsGoalPaise, 10000);
-
     final date = DateTime.now().toIso8601String().substring(0, 10);
+    await controller.setBudget('Other', 18000);
     await controller.add(
       DemoTransaction(
         id: 'goal-income',
@@ -112,23 +140,22 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Home'));
-    await tester.pumpAndSettle();
+    final budgetStatus = find.byKey(const ValueKey('home-budget-status'));
     await tester.scrollUntilVisible(
-      cardFinder,
-      500,
+      budgetStatus,
+      300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Goal Builder'), findsOneWidget);
-    expect(find.textContaining('not an account balance'), findsOneWidget);
-    expect(tester.widget<Card>(cardFinder).color, const Color(0xff142d4e));
+    expect(find.text('Approaching budget'), findsOneWidget);
+    expect(find.text('Income minus expenses'), findsNothing);
+    expect(find.text('₹5.00'), findsOneWidget);
+    final status = tester.widget<Text>(budgetStatus);
+    expect(status.style?.color, const Color(0xfffacc15));
     final progress = tester.widget<LinearProgressIndicator>(
-      find.byType(LinearProgressIndicator),
+      find.byKey(const ValueKey('home-budget-progress')),
     );
-    expect(progress.color, const Color(0xff2563eb));
-    expect(progress.value, 0.25);
+    expect(progress.color, const Color(0xfffacc15));
+    expect(progress.value, 17500 / 18000);
   });
 
   testWidgets('navigates between the demo screens', (tester) async {
@@ -140,6 +167,9 @@ void main() {
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
     expect(find.text('Your spending plan'), findsOneWidget);
+    await tester.tap(find.text('Compare'));
+    await tester.pumpAndSettle();
+    expect(find.text('Category comparison'), findsOneWidget);
     await tester.tap(find.text('Profile'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -147,7 +177,273 @@ void main() {
     expect(find.text('Register locally'), findsOneWidget);
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
-    expect(find.text('Good morning, Alex'), findsOneWidget);
+    expect(find.text('Good morning'), findsOneWidget);
+  });
+
+  testWidgets('first-time guide walks through every tab and persists', (
+    tester,
+  ) async {
+    const storage = _TestSecureStorage();
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        enableFirstTimeGuide: true,
+        controller: MvpController(
+          transactions: LocalTransactionRepository(storage: storage),
+        ),
+        profileRepository: LocalProfileRepository(storage: storage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final (step, tab) in [
+      (1, 'Home'),
+      (2, 'Activity'),
+      (3, 'Compare'),
+      (4, 'Plan'),
+      (5, 'Profile'),
+    ]) {
+      expect(find.textContaining('$step of 5 · $tab'), findsOneWidget);
+      if (step < 5) {
+        await tester.tap(find.byKey(const ValueKey('next-user-guide')));
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.tap(find.byKey(const ValueKey('next-user-guide')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('first-time-user-guide')), findsNothing);
+    expect(
+      await LocalProfileRepository(storage: storage)
+          .hasCompletedFirstTimeGuide(),
+      isTrue,
+    );
+    expect(find.text('Profile'), findsOneWidget);
+  });
+
+  testWidgets('profile display name updates the Home greeting', (tester) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Register locally'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Taylor Demo');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Taylor Demo'), findsOneWidget);
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    expect(find.text('Good morning, Taylor Demo'), findsOneWidget);
+  });
+
+  testWidgets('Activity guidance collapses and transaction list expands', (
+    tester,
+  ) async {
+    const storage = _TestSecureStorage();
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        controller: controller,
+        profileRepository: LocalProfileRepository(storage: storage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final date = DateTime.now().toIso8601String().substring(0, 10);
+    for (var index = 1; index <= 7; index++) {
+      await controller.add(
+        DemoTransaction(
+          id: 'list-$index',
+          description: 'Transaction $index',
+          amountPaise: index * 100,
+          category: 'Other',
+          priority: 'Unclassified',
+          date: date,
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activity'));
+    await tester.pumpAndSettle();
+    expect(find.text('Input and import guidance'), findsOneWidget);
+    expect(find.text('Choose a local file.'), findsNothing);
+    await tester.tap(find.text('Input and import guidance'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Choose a local file.'), findsOneWidget);
+    expect(find.text('Transaction 2'), findsNothing);
+    final expand = find.byKey(const ValueKey('toggle-transaction-list'));
+    await tester.scrollUntilVisible(
+      expand,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(expand);
+    await tester.pumpAndSettle();
+    expect(find.text('Transaction 2'), findsOneWidget);
+    final collapse = find.text('Show first 5 transactions');
+    await tester.scrollUntilVisible(
+      collapse,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(collapse);
+    await tester.pumpAndSettle();
+    expect(find.text('Transaction 2'), findsNothing);
+  });
+
+  testWidgets(
+    'Analyze shows expense priorities and local budget observations',
+    (tester) async {
+      const storage = _TestSecureStorage();
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(storage: storage),
+      );
+      await tester.pumpWidget(
+        FinAdvisorApp(
+          controller: controller,
+          profileRepository: LocalProfileRepository(storage: storage),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final date = DateTime.now().toIso8601String().substring(0, 10);
+      await controller.setBudget('Groceries', 5000);
+      for (final (id, amount, priority, category) in [
+        ('need', 6000, 'Need', 'Groceries'),
+        ('want', 2500, 'Want', 'Dining'),
+        ('unclassified', 1000, 'Unclassified', 'Other'),
+      ]) {
+        await controller.add(
+          DemoTransaction(
+            id: id,
+            description: id,
+            amountPaise: amount,
+            category: category,
+            priority: priority,
+            date: date,
+          ),
+        );
+      }
+      await tester.pumpAndSettle();
+      final analyze = find.byKey(const ValueKey('analyze-spending'));
+      await tester.scrollUntilVisible(
+        analyze,
+        350,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(analyze);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('analysis-progress')), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('spending-analysis')),
+        350,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const ValueKey('spending-analysis')), findsOneWidget);
+      expect(find.textContaining('Groceries: ₹60.00 spent'), findsOneWidget);
+
+      final chartTitle = find.text('Expense distribution by priority');
+      await tester.scrollUntilVisible(
+        chartTitle,
+        350,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Need (necessity)'), findsOneWidget);
+      expect(find.text('Want'), findsOneWidget);
+      expect(find.text('Unclassified'), findsOneWidget);
+      expect(find.textContaining('₹60.00 · 63%'), findsOneWidget);
+    },
+  );
+
+  testWidgets('categories can be added and removed without deleting history', (
+    tester,
+  ) async {
+    const storage = _TestSecureStorage();
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        controller: controller,
+        profileRepository: LocalProfileRepository(storage: storage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('manage-categories')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('new-category-name')),
+      'Travel',
+    );
+    await tester.tap(find.byTooltip('Add category'));
+    await tester.pumpAndSettle();
+    expect(controller.categories, contains('Travel'));
+    final archive = find.byKey(const ValueKey('archive-category-Travel'));
+    final categoryScroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('category-manager-list')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(archive, 120, scrollable: categoryScroll);
+    await tester.tap(archive);
+    await tester.pumpAndSettle();
+    expect(controller.archivedCategories, contains('Travel'));
+    final restore = find.byKey(const ValueKey('restore-category-Travel'));
+    await tester.scrollUntilVisible(restore, 120, scrollable: categoryScroll);
+    await tester.tap(restore);
+    await tester.pumpAndSettle();
+    expect(controller.categories, contains('Travel'));
+    expect(controller.archivedCategories, isNot(contains('Travel')));
+  });
+
+  testWidgets('over-budget crossings send optional local alerts', (
+    tester,
+  ) async {
+    const storage = _TestSecureStorage();
+    const notificationChannel = MethodChannel(
+      'truenorthspend/budget_notifications',
+    );
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      notificationChannel,
+      (call) async {
+        calls.add(call.method);
+        return true;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        notificationChannel,
+        null,
+      ),
+    );
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    await tester.pumpWidget(
+      FinAdvisorApp(
+        controller: controller,
+        profileRepository: LocalProfileRepository(storage: storage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await controller.setBudgetNotificationsEnabled(true);
+    await controller.setBudget('Groceries', 5000);
+    final date = DateTime.now().toIso8601String().substring(0, 10);
+    await controller.add(
+      DemoTransaction(
+        id: 'over-budget',
+        description: 'Fictional groceries',
+        amountPaise: 6000,
+        category: 'Groceries',
+        priority: 'Need',
+        date: date,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(calls, ['showOverBudgetAlert']);
   });
 
   test('accepts only reserved fictional profile contacts', () {
@@ -158,11 +454,21 @@ void main() {
     expect(DemoProfile.validatePhone('9876543210'), isNotNull);
   });
 
-  test('profile JSON round trips local contact data', () {
-    const profile = DemoProfile(email: 'alex@example.com', phone: '0000000000');
+  test('profile JSON round trips local name and contact data', () {
+    const profile = DemoProfile(
+      name: 'Alex Example',
+      email: 'alex@example.com',
+      phone: '0000000000',
+    );
     final restored = DemoProfile.fromJson(profile.toJson());
+    expect(restored.name, profile.name);
     expect(restored.email, profile.email);
     expect(restored.phone, profile.phone);
+    expect(
+      DemoProfile.fromJson({'email': profile.email, 'phone': profile.phone})
+          .name,
+      isEmpty,
+    );
   });
 
   test('manual expenses convert decimal INR to exact paise', () {
@@ -1198,6 +1504,65 @@ void main() {
   });
 
   test(
+    'category archive preserves history and custom categories persist',
+    () async {
+      const storage = _TestSecureStorage();
+      final controller = MvpController(
+        transactions: LocalTransactionRepository(storage: storage),
+      );
+      await controller.load();
+      await controller.addCategory('Travel');
+      await controller.setBudget('Travel', 10000);
+      await controller.add(
+        const DemoTransaction(
+          id: 'travel-transaction',
+          description: 'Fictional travel',
+          amountPaise: 2500,
+          category: 'Travel',
+          priority: 'Want',
+          date: '2026-11-25',
+        ),
+      );
+      await controller.archiveCategory('Travel');
+      expect(controller.categories.contains('Travel'), isFalse);
+      expect(controller.archivedCategories, contains('Travel'));
+      expect(controller.budgets['Travel'], 10000);
+      expect(
+        controller.expenseForCategory('Travel', month: DateTime(2026, 11)),
+        2500,
+      );
+
+      final restored = MvpController(
+        transactions: LocalTransactionRepository(storage: storage),
+      );
+      await restored.load();
+      expect(restored.archivedCategories, contains('Travel'));
+      expect(restored.items.single.category, 'Travel');
+      await restored.restoreCategory('Travel');
+      expect(restored.categories, contains('Travel'));
+      expect(restored.archivedCategories, isEmpty);
+      expect(restored.overBudgetCategories(month: DateTime(2026, 11)), isEmpty);
+    },
+  );
+
+  test('budget notification preference persists and defaults off', () async {
+    const storage = _TestSecureStorage();
+    final controller = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    await controller.load();
+    expect(controller.budgetNotificationsEnabled, isFalse);
+    await controller.setBudgetNotificationsEnabled(true);
+    final restored = MvpController(
+      transactions: LocalTransactionRepository(storage: storage),
+    );
+    await restored.load();
+    expect(restored.budgetNotificationsEnabled, isTrue);
+    await restored.setBudgetNotificationsEnabled(false);
+    expect(restored.budgetNotificationsEnabled, isFalse);
+  });
+
+  test(
     'monthly savings goal persists and milestone titles follow recorded net',
     () async {
       final storage = const _TestSecureStorage();
@@ -1722,8 +2087,13 @@ void main() {
       );
       await controller.load();
       await profile.write(
-        const DemoProfile(email: 'alex@example.com', phone: '0000000000'),
+        const DemoProfile(
+          name: 'Alex Example',
+          email: 'alex@example.com',
+          phone: '0000000000',
+        ),
       );
+      await profile.markFirstTimeGuideComplete();
       await profile.setLockEnabled(true);
       await controller.add(
         const DemoTransaction(
@@ -1917,8 +2287,13 @@ void main() {
     );
     final profile = LocalProfileRepository(storage: storage);
     await profile.write(
-      const DemoProfile(email: 'alex@example.com', phone: '0000000000'),
+      const DemoProfile(
+        name: 'Alex Example',
+        email: 'alex@example.com',
+        phone: '0000000000',
+      ),
     );
+    await profile.markFirstTimeGuideComplete();
     await tester.pumpWidget(
       FinAdvisorApp(
         controller: controller,
@@ -1943,7 +2318,8 @@ void main() {
     await tester.ensureVisible(find.text('Delete all local data'));
     await tester.tap(find.text('Delete all local data'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete all'));
+    expect(find.textContaining('cannot be undone'), findsOneWidget);
+    await tester.tap(find.text('Delete permanently'));
     await tester.pumpAndSettle();
     expect(await profile.read(), isNull);
     expect(await profile.deletionPending(), isFalse);
@@ -1951,9 +2327,18 @@ void main() {
     expect(controller.savingsGoalPaise, isNull);
     expect(attachmentsDeleted, isTrue);
     expect(
+      _TestSecureStorage._values[LocalTransactionRepository.transactionsKey],
+      isNull,
+    );
+    expect(
+      await LocalTransactionRepository(storage: storage).readAll(),
+      isEmpty,
+    );
+    expect(
       _TestSecureStorage._values[LocalTransactionRepository.savingsGoalKey],
       isNull,
     );
+    expect(await profile.hasCompletedFirstTimeGuide(), isFalse);
     expect(find.text('Register locally'), findsOneWidget);
   });
 }

@@ -8,6 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private lateinit var audioInputHandler: AudioInputHandler
+    private lateinit var budgetNotificationHandler: BudgetNotificationHandler
 
     override fun onCreate(savedInstanceState: Bundle?) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -17,10 +18,15 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         audioInputHandler = AudioInputHandler(this)
+        budgetNotificationHandler = BudgetNotificationHandler(this)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "truenorthspend/input",
         ).setMethodCallHandler(audioInputHandler)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "truenorthspend/budget_notifications",
+        ).setMethodCallHandler(budgetNotificationHandler)
     }
 
     override fun onRequestPermissionsResult(
@@ -29,6 +35,10 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        budgetNotificationHandler.onRequestPermissionsResult(
+            requestCode,
+            grantResults,
+        )
         audioInputHandler.onRequestPermissionsResult(
             requestCode,
             grantResults,
